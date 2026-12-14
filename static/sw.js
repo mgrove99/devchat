@@ -1,6 +1,6 @@
 /* Tiny SW: cache static shell, network-first for everything else. */
 const CACHE = "dvb-v1";
-const SHELL = ["/", "/static/index.html", "/static/style.css", "/static/app.js", "/static/manifest.webmanifest"];
+const SHELL = ["./", "static/index.html", "static/style.css", "static/app.js", "static/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

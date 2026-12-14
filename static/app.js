@@ -67,7 +67,7 @@ function renderMsg(m) {
 
 async function pollState() {
   try {
-    const s = await (await fetch("/api/state")).json();
+    const s = await (await fetch("api/state")).json();
     lastStatus = s;
     (s.transcript || []).forEach(renderMsg);
     working = s.busy;
@@ -92,7 +92,7 @@ function setStatus(s) {
 
 /* ---------- workspaces ---------- */
 async function loadWorkspaces() {
-  const w = await (await fetch("/api/workspaces")).json();
+  const w = await (await fetch("api/workspaces")).json();
   wsSel.innerHTML = "";
   w.workspaces.forEach((p) => {
     const o = document.createElement("option");
@@ -108,7 +108,7 @@ async function send(text) {
   text = (text || "").trim();
   if (!text) return;
   draft.value = "";
-  const r = await fetch("/api/send", {
+  const r = await fetch("api/send", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
@@ -124,7 +124,7 @@ async function pollJob(jid) {
     await new Promise((r) => setTimeout(r, 2000));
     pollState();
     let j;
-    try { j = await (await fetch("/api/job/" + jid)).json(); }
+    try { j = await (await fetch("api/job/" + jid)).json(); }
     catch (_) { continue; }
     if (j.status === "done") {
       const spoken = j.spoken || sanitizeForSpeech(j.text || "");
@@ -271,14 +271,14 @@ function setModeBtn(m) {
 modeBtn.onclick = async () => {
   const next = (modeBtn.dataset.mode === "bypass") ? "ask" : "bypass";
   setModeBtn(next);
-  await fetch("/api/mode", {
+  await fetch("api/mode", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mode: next }),
   });
 };
 
 newBtn.onclick = async () => {
-  await fetch("/api/new", { method: "POST" });
+  await fetch("api/new", { method: "POST" });
   seenIds.clear();
   chat.innerHTML = "";
   lastSpoken = "";
@@ -286,7 +286,7 @@ newBtn.onclick = async () => {
 };
 
 wsSel.onchange = async () => {
-  await fetch("/api/workspace", {
+  await fetch("api/workspace", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path: wsSel.value }),
   });
@@ -297,7 +297,7 @@ wsSel.onchange = async () => {
 
 /* ---------- boot ---------- */
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+  navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
 }
 loadWorkspaces();
 pollState();

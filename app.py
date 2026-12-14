@@ -205,6 +205,17 @@ def index():
     return FileResponse(os.path.join(STATIC, "index.html"))
 
 
+@app.get("/static/sw.js")
+def service_worker():
+    # Registered with scope "./" — under the /devin proxy that's /devin/,
+    # broader than the script's own /static/ dir, so it needs this header.
+    return FileResponse(
+        os.path.join(STATIC, "sw.js"),
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/"},
+    )
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
