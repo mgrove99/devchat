@@ -1,0 +1,214 @@
+"""Devin Voice Bridge — FastAPI backend on 127.0.0.1:8765.
+
+Async job queue: POST /api/send returns a job id; the phone polls it.
+This survives Cloudflare's ~100s proxy timeout and lets you queue a
+follow-up while Devin is still working.
+"""
+
+import os
+import queue
+import threading
+import time
+import uuid
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+import devin_runner as runner
+import state_store as store
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(_HERE, "static")
+PROJECTS_ROOT = os.environ.get("DEVIN_BRIDGE_PROJECTS", r"C:\Projects")
+
+app = FastAPI(title="Devin Voice Bridge")
+
+_jobs = {}          # id -> {status, text, spoken, error, started, done_at}
+_jobs_lock = threading.Lock()
+_queue = queue.Queue()
+_worker_started = False
+
+
+def _set_job(jid, **kw):
+    with _jobs_lock:
+        _jobs[jid].update(kw)
+
+
+def _worker():
+    while True:
+        jid, text, mode, workspace, session_id = _queue.get()
+        _set_job(jid, status="running")
+        try:
+            prompt = runner.build_prompt(text, mode)
+            res = runner.run_turn(
+                prompt, cwd=workspace, session_id=session_id, mode=mode
+            )
+            if res["ok"]:
+                reply = res["text"]
+                if not session_id:
+                    sid = runner.latest_session_id(workspace)
+                    if sid:
+                        store.set_state(session_id=sid)
+                spoken = runner.extract_spoken(reply)
+                store.append_msg("devin", reply)
+                store.set_state(last_spoken=spoken)
+                _set_job(jid, status="done", text=reply, spoken=spoken)
+            else:
+                store.append_msg("devin", "⚠ " + res["error"])
+                _set_job(jid, status="error", error=res["error"])
+        except Exception as exc:  # never let the worker die
+            _set_job(jid, status="error", error=str(exc))
+        finally:
+            _set_job(jid, done_at=time.time())
+            _queue.task_done()
+
+
+def _ensure_worker():
+    global _worker_started
+    if not _worker_started:
+        threading.Thread(target=_worker, daemon=True).start()
+        _worker_started = True
+
+
+def _busy():
+    with _jobs_lock:
+        return any(j["status"] in ("queued", "running") for j in _jobs.values())
+
+
+def _pending_jobs():
+    with _jobs_lock:
+        return [
+            {"id": j["id"], "status": j["status"], "started": j["started"]}
+            for j in _jobs.values()
+            if j["status"] in ("queued", "running")
+        ]
+
+
+def list_workspaces():
+    """Subdirs of the projects root and one level deeper (e.g. MyPC\\MyProject)."""
+    found = []
+    try:
+        for top in sorted(os.listdir(PROJECTS_ROOT)):
+            tp = os.path.join(PROJECTS_ROOT, top)
+            if not os.path.isdir(tp) or top.startswith("."):
+                continue
+            found.append(tp)
+            try:
+                for sub in sorted(os.listdir(tp)):
+                    sp = os.path.join(tp, sub)
+                    if os.path.isdir(sp) and not sub.startswith("."):
+                        found.append(sp)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    cur = store.get("workspace")
+    if cur and cur not in found:
+        found.insert(0, cur)
+    return found
+
+
+class SendBody(BaseModel):
+    text: str
+
+
+class PathBody(BaseModel):
+    path: str
+
+
+class ModeBody(BaseModel):
+    mode: str
+
+
+@app.get("/api/state")
+def api_state():
+    snap = store.snapshot()
+    snap.update(
+        model=runner.MODEL,
+        model_label=runner.MODEL_LABEL,
+        busy=_busy(),
+        pending=_pending_jobs(),
+    )
+    return snap
+
+
+@app.get("/api/workspaces")
+def api_workspaces():
+    return {"workspaces": list_workspaces(), "current": store.get("workspace")}
+
+
+@app.post("/api/send")
+def api_send(body: SendBody):
+    _ensure_worker()
+    text = body.text.strip()
+    if not text:
+        return JSONResponse({"error": "empty"}, status_code=400)
+    jid = uuid.uuid4().hex[:10]
+    mode = store.get("mode") or "bypass"
+    workspace = store.get("workspace")
+    session_id = store.get("session_id")
+    with _jobs_lock:
+        _jobs[jid] = {
+            "id": jid,
+            "status": "queued",
+            "text": "",
+            "spoken": "",
+            "error": "",
+            "started": time.time(),
+            "prompt": text,
+            "mode": mode,
+        }
+    store.append_msg("user", text)
+    _queue.put((jid, text, mode, workspace, session_id))
+    return {"job_id": jid, "queued": _busy()}
+
+
+@app.get("/api/job/{jid}")
+def api_job(jid: str):
+    with _jobs_lock:
+        job = dict(_jobs.get(jid) or {})
+    if not job:
+        return JSONResponse({"error": "unknown job"}, status_code=404)
+    return job
+
+
+@app.post("/api/mode")
+def api_mode(body: ModeBody):
+    mode = body.mode if body.mode in ("bypass", "ask") else "bypass"
+    store.set_state(mode=mode)
+    return {"mode": mode}
+
+
+@app.post("/api/workspace")
+def api_workspace(body: PathBody):
+    path = os.path.normpath(body.path.strip())
+    root = os.path.normpath(PROJECTS_ROOT)
+    if not path.lower().startswith(root.lower() + os.sep):
+        return JSONResponse({"error": "outside projects root"}, status_code=400)
+    if not os.path.isdir(path):
+        return JSONResponse({"error": "no such folder"}, status_code=400)
+    store.set_state(workspace=path, session_id=None)
+    return {"workspace": path}
+
+
+@app.post("/api/new")
+def api_new():
+    store.clear_chat()
+    return {"ok": True}
+
+
+@app.get("/")
+def index():
+    return FileResponse(os.path.join(STATIC, "index.html"))
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+if __name__ == "__main__":
+    host = os.environ.get("DEVIN_BRIDGE_HOST", "127.0.0.1")
+    port = int(os.environ.get("DEVIN_BRIDGE_PORT", "8765"))
+    uvicorn.run(app, host=host, port=port, log_level="warning")
