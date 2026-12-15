@@ -80,7 +80,7 @@ body { display: flex; flex-direction: column; }
 
 .dock {
   background: var(--panel); border-top: 1px solid var(--line);
-  padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
 }
 .draft-row { display: flex; gap: 8px; }
 #draft {
@@ -90,25 +90,25 @@ body { display: flex; flex-direction: column; }
 }
 #draft.listening { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(79,157,255,.25); }
 
-.controls { display: flex; gap: 10px; margin-top: 10px; align-items: stretch; }
+.controls { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
 .mic-btn {
-  flex: 1.4; display: flex; align-items: center; justify-content: center; gap: 10px;
-  border: none; border-radius: 16px; padding: 14px;
+  flex: 1.1; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: none; border-radius: 12px; padding: 9px;
   background: var(--panel-2); color: var(--txt);
-  font-size: 17px; font-weight: 700;
+  font-size: 15px; font-weight: 700;
 }
-.mic-btn .mic-ico { font-size: 24px; }
+.mic-btn .mic-ico { font-size: 20px; }
 .mic-btn.on { background: var(--bad); color: #1a0505; }
 .mic-btn.on .mic-ico { animation: pulse 1s infinite; }
-.side-btns { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.side-btns { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .mini-btn {
   background: var(--panel-2); color: var(--txt); border: 1px solid var(--line);
-  border-radius: 10px; font-size: 13px; padding: 8px 6px; font-weight: 600;
+  border-radius: 9px; font-size: 12px; padding: 6px 5px; font-weight: 600;
 }
 .mini-btn:active { background: var(--line); }
 .remic {
   grid-column: 1 / -1; display: flex; align-items: center; gap: 6px;
-  font-size: 12px; color: var(--dim); justify-content: center;
+  font-size: 11px; color: var(--dim); justify-content: center;
 }
 .remic input { accent-color: var(--accent); }
 
