@@ -23,6 +23,20 @@ if sys.stderr is None:
 elif sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
 
+# The bridge must run as the signed-in user: devin CLI credentials live in
+# the user profile (%APPDATA%\devin\credentials.toml). A service account
+# (SYSTEM etc.) makes a "healthy" bridge where models/sends silently fail —
+# refuse to start so the failure is visible instead of zombie-alive.
+import getpass
+
+if getpass.getuser().lower() in ("system", "local service", "network service"):
+    sys.stderr.write(
+        "devin-voice-bridge must run as a real user (devin CLI creds live in "
+        "the user profile) - refusing to run as a service account. Launch via "
+        "the DevinVoiceBridge scheduled task, not directly.\n"
+    )
+    sys.exit(1)
+
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
@@ -158,6 +172,15 @@ class ModelBody(BaseModel):
 @app.get("/api/health")
 def api_health():
     return {"ok": True, "busy": _busy()}
+
+
+@app.post("/api/shutdown")
+def api_shutdown():
+    """Graceful self-exit. Lets a restart stop this process over HTTP — no
+    OS kill rights needed, which matters when the old instance is owned by
+    SYSTEM or another account."""
+    threading.Timer(0.5, os._exit, args=(0,)).start()
+    return {"ok": True, "stopping": True}
 
 
 @app.get("/api/state")
