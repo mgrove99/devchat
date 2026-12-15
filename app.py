@@ -7,9 +7,21 @@ follow-up while Devin is still working.
 
 import os
 import queue
+import sys
 import threading
 import time
 import uuid
+
+# pythonw has no console: sys.stdout/sys.stderr are None and any write
+# (logging, tracebacks, print) can kill the process with no diagnostics.
+# Point them at bridge.log before anything else can write/fail.
+if sys.stderr is None:
+    _log = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bridge.log"), "a", buffering=1)
+    sys.stderr = _log
+    if sys.stdout is None:
+        sys.stdout = _log
+elif sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
 
 import uvicorn
 from fastapi import FastAPI
@@ -141,6 +153,11 @@ class ModeBody(BaseModel):
 
 class ModelBody(BaseModel):
     model: str
+
+
+@app.get("/api/health")
+def api_health():
+    return {"ok": True, "busy": _busy()}
 
 
 @app.get("/api/state")
