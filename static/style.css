@@ -156,3 +156,16 @@ body { display: flex; flex-direction: column; }
   padding: 10px 12px; font-size: 15px; margin: 0 0 10px;
 }
 .pick-more { font-size: 12px; color: var(--dim); text-align: center; padding: 4px 0 8px; }
+
+/* Pull-to-refresh indicator (standalone PWA — Chrome has no native PTR here) */
+.ptr {
+  position: fixed; top: 8px; left: 50%;
+  transform: translateX(-50%) translateY(-70px);
+  width: 42px; height: 42px; border-radius: 50%;
+  background: var(--panel-2); border: 1px solid var(--line);
+  color: var(--dim); font-size: 20px; line-height: 42px; text-align: center;
+  z-index: 60; pointer-events: none;
+  transition: transform .15s ease-out, color .15s, border-color .15s;
+  box-shadow: 0 4px 14px rgba(0,0,0,.45);
+}
+.ptr.ptr-ready { color: var(--accent); border-color: var(--accent); }
