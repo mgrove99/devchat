@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
 const micBtn = $("micBtn"), micLabel = $("micLabel"), modeBtn = $("modeBtn");
 const sendBtn = $("sendBtn"), newBtn = $("newBtn"), wsBtn = $("wsBtn");
-const modelBadge = $("modelBadge");
+const modelBadge = $("modelBadge"), chatBtn = $("chatBtn");
 const pickSheet = $("pickSheet"), pickTitle = $("pickTitle"), pickList = $("pickList");
 const pickFilter = $("pickFilter");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
@@ -19,6 +19,13 @@ let working = false;         // a devin turn is queued/running
 let rec = null;
 let voiceOn = true;
 let lastStatus = {};
+
+/* Chats: ?chat=c2 pins this window to a chat (two-window mode); otherwise
+   the window follows the server's active chat. */
+const PINNED_CHAT = new URLSearchParams(location.search).get("chat") || "";
+let chatId = PINNED_CHAT;
+let chatTitle = "";
+let chatCatalog = [];
 
 /* ---------- tiny markdown (enough for chat: code, bold, links, tables) ---------- */
 function esc(s) {
@@ -70,8 +77,13 @@ function renderMsg(m) {
 
 async function pollState() {
   try {
-    const s = await (await fetch("api/state")).json();
+    const url = "api/state" + (chatId ? "?chat=" + encodeURIComponent(chatId) : "");
+    const s = await (await fetch(url)).json();
     lastStatus = s;
+    chatId = s.chat || chatId;
+    chatTitle = s.chat_title || "";
+    chatCatalog = s.chats || [];
+    setChatBtn();
     (s.transcript || []).forEach(renderMsg);
     working = s.busy;
     setStatus(s);
@@ -128,7 +140,7 @@ async function send(text) {
   const r = await fetch("api/send", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, chat: chatId }),
   });
   if (!r.ok) return;
   const { job_id } = await r.json();
@@ -431,12 +443,54 @@ wsBtn.onclick = () =>
   );
 
 newBtn.onclick = async () => {
-  await fetch("api/new", { method: "POST" });
+  await fetch("api/new" + (chatId ? "?chat=" + encodeURIComponent(chatId) : ""), { method: "POST" });
   seenIds.clear();
   chat.innerHTML = "";
   lastSpoken = "";
   pollState();
 };
+
+/* ---------- chats ---------- */
+function setChatBtn() {
+  const n = (chatTitle || "").replace(/^chat\s*/i, "") || "?";
+  chatBtn.textContent = "💬" + n;
+  chatBtn.title = "Switch chat — " + (chatTitle || "…");
+}
+
+async function switchChat(c) {
+  if (c.key === "__new") {
+    try {
+      c = await (await fetch("api/chats/new", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      })).json();
+    } catch (_) { return; }
+  }
+  chatId = c.id || c.key;
+  chatTitle = c.title || chatTitle;
+  if (PINNED_CHAT) {
+    history.replaceState(null, "", "?chat=" + encodeURIComponent(chatId));
+  } else {
+    await fetch("api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: chatId }),
+    });
+  }
+  seenIds.clear();
+  chat.innerHTML = "";
+  setChatBtn();
+  pollState();
+}
+
+chatBtn.onclick = () =>
+  openSheet(
+    "Chats",
+    chatCatalog
+      .map((c) => ({ key: c.id, title: c.title }))
+      .concat([{ key: "__new", title: "＋ New chat" }]),
+    chatId,
+    (c) => pickRow(esc(c.title), c.key === "__new" ? "Start a fresh conversation" : ""),
+    switchChat
+  );
 
 /* ---------- boot ---------- */
 if ("serviceWorker" in navigator) {

@@ -1,4 +1,9 @@
-"""Tiny JSON state file: workspace, session id, mode, transcript."""
+"""Tiny JSON state file: workspace, mode, model, and per-chat state.
+
+Each chat owns its session_id + transcript + last_spoken, so Chat 1 and
+Chat 2 are independent Devin conversations. The legacy flat transcript /
+session_id / last_spoken keys are migrated into chat c1 on first load.
+"""
 
 import json
 import os
@@ -9,10 +14,14 @@ STATE_FILE = os.path.join(_HERE, "state.json")
 
 DEFAULTS = {
     "workspace": r"C:\Projects",
-    "session_id": None,
+    "session_id": None,      # legacy — migrated into chat c1
     "mode": "bypass",
-    "transcript": [],
-    "last_spoken": "",
+    "model": None,
+    "transcript": [],        # legacy — migrated into chat c1
+    "last_spoken": "",       # legacy — migrated into chat c1
+    "chats": [],
+    "active_chat": "c1",
+    "chat_counter": 0,
     "counter": 0,
 }
 MAX_TRANSCRIPT = 300
@@ -32,8 +41,18 @@ def _load():
         data = {}
     _state = dict(DEFAULTS)
     _state.update({k: v for k, v in data.items() if k in DEFAULTS})
-    if not isinstance(_state["transcript"], list):
-        _state["transcript"] = []
+    if not isinstance(_state["chats"], list) or not _state["chats"]:
+        legacy_transcript = _state["transcript"]
+        _state["chats"] = [{
+            "id": "c1",
+            "title": "Chat 1",
+            "session_id": _state["session_id"],
+            "transcript": legacy_transcript if isinstance(legacy_transcript, list) else [],
+            "last_spoken": _state["last_spoken"] or "",
+        }]
+        _state["chat_counter"] = max(_state["chat_counter"] or 0, 1)
+    if not any(c["id"] == _state["active_chat"] for c in _state["chats"]):
+        _state["active_chat"] = _state["chats"][0]["id"]
     return _state
 
 
@@ -58,29 +77,93 @@ def set_state(**kw):
     save()
 
 
-def append_msg(role, text):
+def _chat(chat_id=None):
+    st = _load()
+    cid = chat_id or st["active_chat"]
+    for c in st["chats"]:
+        if c["id"] == cid:
+            return c
+    return st["chats"][0]
+
+
+def chat_session(chat_id=None):
+    with _lock:
+        return _chat(chat_id).get("session_id")
+
+
+def chats_list():
+    with _lock:
+        return [{"id": c["id"], "title": c["title"]} for c in _load()["chats"]]
+
+
+def append_msg(role, text, chat_id=None):
     with _lock:
         st = _load()
         st["counter"] += 1
-        st["transcript"].append(
-            {"id": st["counter"], "role": role, "text": text}
-        )
-        st["transcript"] = st["transcript"][-MAX_TRANSCRIPT:]
+        c = _chat(chat_id)
+        c["transcript"].append({"id": st["counter"], "role": role, "text": text})
+        c["transcript"] = c["transcript"][-MAX_TRANSCRIPT:]
+        cid = st["counter"]
     save()
-    return _state["counter"]
+    return cid
 
 
-def clear_chat():
-    set_state(session_id=None, transcript=[], last_spoken="")
+def set_chat(chat_id, **kw):
+    with _lock:
+        _chat(chat_id).update(kw)
+    save()
 
 
-def snapshot():
+def new_chat(title=None):
     with _lock:
         st = _load()
+        st["chat_counter"] = (st["chat_counter"] or len(st["chats"])) + 1
+        c = {
+            "id": "c%d" % st["chat_counter"],
+            "title": title or "Chat %d" % st["chat_counter"],
+            "session_id": None,
+            "transcript": [],
+            "last_spoken": "",
+        }
+        st["chats"].append(c)
+        st["active_chat"] = c["id"]
+    save()
+    return dict(c)
+
+
+def set_active(chat_id):
+    with _lock:
+        st = _load()
+        if any(c["id"] == chat_id for c in st["chats"]):
+            st["active_chat"] = chat_id
+    save()
+    return get("active_chat")
+
+
+def clear_chat(chat_id=None):
+    set_chat(chat_id, session_id=None, transcript=[], last_spoken="")
+
+
+def clear_all_sessions():
+    with _lock:
+        for c in _load()["chats"]:
+            c["session_id"] = None
+    save()
+
+
+def snapshot(chat_id=None):
+    with _lock:
+        st = _load()
+        c = dict(_chat(chat_id))
+        c["transcript"] = list(c["transcript"])
         return {
             "workspace": st["workspace"],
-            "session_id": st["session_id"],
             "mode": st["mode"],
-            "transcript": list(st["transcript"]),
-            "last_spoken": st["last_spoken"],
+            "chat": c["id"],
+            "chat_title": c["title"],
+            "chats": [{"id": x["id"], "title": x["title"]} for x in st["chats"]],
+            "active_chat": st["active_chat"],
+            "session_id": c["session_id"],
+            "transcript": c["transcript"],
+            "last_spoken": c["last_spoken"],
         }

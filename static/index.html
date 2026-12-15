@@ -9,13 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest" />
   <link rel="icon" href="static/icon-192.png" />
-  <link rel="stylesheet" href="static/style.css?v=10" />
+  <link rel="stylesheet" href="static/style.css?v=11" />
   <title>Devin Voice Bridge</title>
 </head>
 <body>
   <header class="topbar">
     <button id="modeBtn" class="mode-btn bypass" type="button">BYPASS</button>
-    <button id="newBtn" class="icon-btn" type="button" title="New agent — clears session">↺</button>
+    <div class="btn-col">
+      <button id="newBtn" class="icon-btn" type="button" title="New agent — clears session">↺</button>
+      <button id="chatBtn" class="icon-btn" type="button" title="Switch chat">💬1</button>
+    </div>
     <button id="wsBtn" class="ws-btn" type="button" title="Workspace">Workspace…</button>
     <button id="modelBadge" class="model-badge" type="button" title="Model">…</button>
   </header>
@@ -51,7 +54,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=10"></script>
-  <script src="static/pull-refresh.js?v=10"></script>
+  <script src="static/app.js?v=11"></script>
+  <script src="static/pull-refresh.js?v=11"></script>
 </body>
 </html>

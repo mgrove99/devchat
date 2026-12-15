@@ -68,7 +68,7 @@ def _set_job(jid, **kw):
 
 def _worker():
     while True:
-        jid, text, mode, model, workspace, session_id, control = _queue.get()
+        jid, text, mode, model, workspace, session_id, control, chat_id = _queue.get()
         try:
             if control.cancelled():
                 _set_job(jid, status="cancelled", error="Stopped.")
@@ -89,15 +89,15 @@ def _worker():
                     if not session_id:
                         sid = runner.latest_session_id(workspace)
                         if sid:
-                            store.set_state(session_id=sid)
+                            store.set_chat(chat_id, session_id=sid)
                     spoken = runner.extract_spoken(reply)
-                    store.append_msg("devin", reply)
-                    store.set_state(last_spoken=spoken)
+                    store.append_msg("devin", reply, chat_id)
+                    store.set_chat(chat_id, last_spoken=spoken)
                     _set_job(jid, status="done", text=reply, spoken=spoken)
                 elif res.get("cancelled"):
                     _set_job(jid, status="cancelled", error=res["error"])
                 else:
-                    store.append_msg("devin", "⚠ " + res["error"])
+                    store.append_msg("devin", "⚠ " + res["error"], chat_id)
                     _set_job(jid, status="error", error=res["error"])
             except Exception as exc:  # never let the worker die
                 _set_job(jid, status="error", error=str(exc))
@@ -155,6 +155,12 @@ def list_workspaces():
 
 class SendBody(BaseModel):
     text: str
+    chat: str = ""
+
+
+class ChatBody(BaseModel):
+    id: str = ""
+    title: str = ""
 
 
 class PathBody(BaseModel):
@@ -184,8 +190,8 @@ def api_shutdown():
 
 
 @app.get("/api/state")
-def api_state():
-    snap = store.snapshot()
+def api_state(chat: str = ""):
+    snap = store.snapshot(chat or None)
     snap.update(
         model=store.get("model") or runner.MODEL,
         model_label=runner.MODEL_LABEL,
@@ -210,7 +216,8 @@ def api_send(body: SendBody):
     mode = store.get("mode") or runner.DEFAULT_MODE
     model = store.get("model") or runner.MODEL
     workspace = store.get("workspace")
-    session_id = store.get("session_id")
+    chat_id = body.chat or store.get("active_chat")
+    session_id = store.chat_session(chat_id)
     with _jobs_lock:
         _jobs[jid] = {
             "id": jid,
@@ -222,12 +229,13 @@ def api_send(body: SendBody):
             "prompt": text,
             "mode": mode,
             "model": model,
+            "chat": chat_id,
         }
     control = turn_control.TurnControl()
     with _controls_lock:
         _controls[jid] = control
-    store.append_msg("user", text)
-    _queue.put((jid, text, mode, model, workspace, session_id, control))
+    store.append_msg("user", text, chat_id)
+    _queue.put((jid, text, mode, model, workspace, session_id, control, chat_id))
     return {"job_id": jid, "queued": _busy()}
 
 
@@ -250,6 +258,7 @@ def api_stop():
             if job["status"] in ("queued", "running")
         ]
     stopped = 0
+    stopped_chats = set()
     for jid in pending:
         with _jobs_lock:
             job = _jobs.get(jid)
@@ -262,8 +271,11 @@ def api_stop():
         if control:
             control.cancel()
         stopped += 1
-    if stopped:
-        store.append_msg("devin", "■ Stopped.")
+        with _jobs_lock:
+            stopped_chats.add((_jobs.get(jid) or {}).get("chat"))
+    for cid in stopped_chats:
+        if cid:
+            store.append_msg("devin", "■ Stopped.", cid)
     return {"stopped": stopped}
 
 
@@ -302,13 +314,29 @@ def api_workspace(body: PathBody):
         return JSONResponse({"error": "outside projects root"}, status_code=400)
     if not os.path.isdir(path):
         return JSONResponse({"error": "no such folder"}, status_code=400)
-    store.set_state(workspace=path, session_id=None)
+    store.set_state(workspace=path)
+    store.clear_all_sessions()
     return {"workspace": path}
 
 
+@app.get("/api/chats")
+def api_chats():
+    return {"chats": store.chats_list(), "active": store.get("active_chat")}
+
+
+@app.post("/api/chats/new")
+def api_chats_new(body: ChatBody):
+    return store.new_chat(body.title or None)
+
+
+@app.post("/api/chat")
+def api_chat(body: ChatBody):
+    return {"active": store.set_active(body.id)}
+
+
 @app.post("/api/new")
-def api_new():
-    store.clear_chat()
+def api_new(chat: str = ""):
+    store.clear_chat(chat or None)
     return {"ok": True}
 
 
