@@ -1,5 +1,5 @@
 /* Tiny SW: cache static shell, network-first for everything else. */
-const CACHE = "dvb-v6";
+const CACHE = "dvb-v7";
 const SHELL = ["./", "static/index.html", "static/style.css", "static/app.js", "static/pull-refresh.js", "static/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -14,7 +14,9 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.pathname.startsWith("/api/")) return;
+  /* API calls must never hit the cache — under the /devin/ proxy prefix the
+     path is /devin/api/..., so match "/api/" anywhere in the path. */
+  if (e.request.method !== "GET" || url.pathname.includes("/api/")) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

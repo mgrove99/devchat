@@ -283,17 +283,17 @@ muteBtn.onclick = () => {
 
 stopSpeakBtn.onclick = async () => {
   speechSynthesis.cancel();
-  const hasWork = working || ((lastStatus.pending || []).length > 0);
-  if (hasWork) {
-    setStatusText("Stopping Devin…");
-    try {
-      await fetch("api/stop", { method: "POST" });
-      setStatusText("Stopped.");
-    } catch (_) {
-      setStatusText("Could not reach the bridge to stop Devin.");
-    }
-    pollState();
+  /* Always POST — api/stop is idempotent (stopped:0 when idle), and a tap
+     must never be a silent no-op even if the client state is stale. */
+  setStatusText("Stopping Devin…");
+  try {
+    const r = await fetch("api/stop", { method: "POST" });
+    const j = await r.json().catch(() => ({}));
+    setStatusText(j.stopped ? "Stopped." : "Nothing running to stop.");
+  } catch (_) {
+    setStatusText("Could not reach the bridge to stop Devin.");
   }
+  pollState();
   afterSpeech();
 };
 replayBtn.onclick = () => { if (lastSpoken) speak(lastSpoken); };
