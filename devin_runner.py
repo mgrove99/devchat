@@ -177,6 +177,10 @@ def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeou
                 return {"ok": False, "error": "Devin took too long and was stopped."}
 
     out, err = _clean(stdout), _clean(stderr)
+    if control and control.cancelled():
+        # Stop raced the poll: taskkill ended communicate() before the top-of-
+        # loop check could run. Report a clean stop, not the raw exit code.
+        return {"ok": False, "cancelled": True, "error": "Stopped."}
     if proc.returncode != 0:
         detail = err or out or f"devin exited with code {proc.returncode}"
         return {"ok": False, "error": detail[:2000]}

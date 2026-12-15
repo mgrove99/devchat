@@ -1,6 +1,6 @@
 # Restarts the Devin Voice Bridge: kill whoever owns :8765, relaunch via
 # pythonw (no window), then wait for /api/health. Safe to run from a bridge
-# turn itself — schedule it delayed so the reply can flush first:
+# turn itself - schedule it delayed so the reply can flush first:
 #   Start-Process powershell -ArgumentList '-NoProfile','-Command','sleep 8; & "C:\DevChat\restart-bridge.ps1"'
 $ErrorActionPreference = 'SilentlyContinue'
 $root = $PSScriptRoot
