@@ -149,6 +149,10 @@ async function pollJob(jid) {
       else afterSpeech();
       return;
     }
+    if (j.status === "cancelled") {
+      setStatusText("Stopped.");
+      return;
+    }
     if (j.status === "error") {
       speak("Sorry, Devin hit an error. " + (j.error || "").slice(0, 160));
       return;
@@ -277,7 +281,21 @@ muteBtn.onclick = () => {
   if (!voiceOn) speechSynthesis.cancel();
 };
 
-stopSpeakBtn.onclick = () => { speechSynthesis.cancel(); afterSpeech(); };
+stopSpeakBtn.onclick = async () => {
+  speechSynthesis.cancel();
+  const hasWork = working || ((lastStatus.pending || []).length > 0);
+  if (hasWork) {
+    setStatusText("Stopping Devin…");
+    try {
+      await fetch("api/stop", { method: "POST" });
+      setStatusText("Stopped.");
+    } catch (_) {
+      setStatusText("Could not reach the bridge to stop Devin.");
+    }
+    pollState();
+  }
+  afterSpeech();
+};
 replayBtn.onclick = () => { if (lastSpoken) speak(lastSpoken); };
 
 /* ---------- picker sheet (shared by mode / model / workspace) ---------- */

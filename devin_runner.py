@@ -12,6 +12,8 @@ import shutil
 import subprocess
 import time
 
+from turn_control import kill_process_tree
+
 DEFAULT_EXE = (
     r"C:\Users\Security\AppData\Local\Programs\Devin\resources\app"
     r"\extensions\windsurf\devin\bin\devin.exe"
@@ -131,8 +133,8 @@ def list_models():
     return out
 
 
-def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeout=TURN_TIMEOUT):
-    """One devin -p turn. Returns {ok, text|error, raw_err}."""
+def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeout=TURN_TIMEOUT, control=None):
+    """One devin -p turn. Returns {ok, text|error}; control can cancel it."""
     args = [find_devin()]
     if session_id:
         args += ["-r", session_id]
@@ -143,24 +145,40 @@ def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeou
     args += ["-p", "--", prompt]
 
     try:
-        cp = subprocess.run(
+        proc = subprocess.Popen(
             args,
             cwd=cwd,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=timeout,
             creationflags=_flags(),
         )
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "Devin took too long and was stopped."}
     except Exception as exc:  # exe missing, cwd missing, etc.
         return {"ok": False, "error": f"Could not start devin: {exc}"}
 
-    out, err = _clean(cp.stdout), _clean(cp.stderr)
-    if cp.returncode != 0:
-        detail = err or out or f"devin exited with code {cp.returncode}"
+    if control:
+        control.attach(proc)
+
+    deadline = time.monotonic() + timeout
+    while True:
+        if control and control.cancelled():
+            control.kill()
+            proc.communicate()
+            return {"ok": False, "cancelled": True, "error": "Stopped."}
+        try:
+            stdout, stderr = proc.communicate(timeout=0.25)
+            break
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                kill_process_tree(proc)
+                proc.communicate()
+                return {"ok": False, "error": "Devin took too long and was stopped."}
+
+    out, err = _clean(stdout), _clean(stderr)
+    if proc.returncode != 0:
+        detail = err or out or f"devin exited with code {proc.returncode}"
         return {"ok": False, "error": detail[:2000]}
     return {"ok": True, "text": out or "(empty reply)"}
 

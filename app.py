@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 import devin_runner as runner
 import state_store as store
+import turn_control
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(_HERE, "static")
@@ -28,6 +29,8 @@ app = FastAPI(title="Devin Voice Bridge")
 
 _jobs = {}          # id -> {status, text, spoken, error, started, done_at}
 _jobs_lock = threading.Lock()
+_controls = {}      # id -> TurnControl for the queued/running devin process
+_controls_lock = threading.Lock()
 _queue = queue.Queue()
 _worker_started = False
 
@@ -39,29 +42,42 @@ def _set_job(jid, **kw):
 
 def _worker():
     while True:
-        jid, text, mode, model, workspace, session_id = _queue.get()
-        _set_job(jid, status="running")
+        jid, text, mode, model, workspace, session_id, control = _queue.get()
         try:
-            prompt = runner.build_prompt(text, mode)
-            res = runner.run_turn(
-                prompt, cwd=workspace, session_id=session_id, mode=mode, model=model
-            )
-            if res["ok"]:
-                reply = res["text"]
-                if not session_id:
-                    sid = runner.latest_session_id(workspace)
-                    if sid:
-                        store.set_state(session_id=sid)
-                spoken = runner.extract_spoken(reply)
-                store.append_msg("devin", reply)
-                store.set_state(last_spoken=spoken)
-                _set_job(jid, status="done", text=reply, spoken=spoken)
-            else:
-                store.append_msg("devin", "⚠ " + res["error"])
-                _set_job(jid, status="error", error=res["error"])
-        except Exception as exc:  # never let the worker die
-            _set_job(jid, status="error", error=str(exc))
+            if control.cancelled():
+                _set_job(jid, status="cancelled", error="Stopped.")
+                continue
+            _set_job(jid, status="running")
+            try:
+                prompt = runner.build_prompt(text, mode)
+                res = runner.run_turn(
+                    prompt,
+                    cwd=workspace,
+                    session_id=session_id,
+                    mode=mode,
+                    model=model,
+                    control=control,
+                )
+                if res["ok"]:
+                    reply = res["text"]
+                    if not session_id:
+                        sid = runner.latest_session_id(workspace)
+                        if sid:
+                            store.set_state(session_id=sid)
+                    spoken = runner.extract_spoken(reply)
+                    store.append_msg("devin", reply)
+                    store.set_state(last_spoken=spoken)
+                    _set_job(jid, status="done", text=reply, spoken=spoken)
+                elif res.get("cancelled"):
+                    _set_job(jid, status="cancelled", error=res["error"])
+                else:
+                    store.append_msg("devin", "⚠ " + res["error"])
+                    _set_job(jid, status="error", error=res["error"])
+            except Exception as exc:  # never let the worker die
+                _set_job(jid, status="error", error=str(exc))
         finally:
+            with _controls_lock:
+                _controls.pop(jid, None)
             _set_job(jid, done_at=time.time())
             _queue.task_done()
 
@@ -167,8 +183,11 @@ def api_send(body: SendBody):
             "mode": mode,
             "model": model,
         }
+    control = turn_control.TurnControl()
+    with _controls_lock:
+        _controls[jid] = control
     store.append_msg("user", text)
-    _queue.put((jid, text, mode, model, workspace, session_id))
+    _queue.put((jid, text, mode, model, workspace, session_id, control))
     return {"job_id": jid, "queued": _busy()}
 
 
@@ -179,6 +198,33 @@ def api_job(jid: str):
     if not job:
         return JSONResponse({"error": "unknown job"}, status_code=404)
     return job
+
+
+@app.post("/api/stop")
+def api_stop():
+    """Stop every queued/running turn — the phone's one panic button."""
+    with _jobs_lock:
+        pending = [
+            jid
+            for jid, job in _jobs.items()
+            if job["status"] in ("queued", "running")
+        ]
+    stopped = 0
+    for jid in pending:
+        with _jobs_lock:
+            job = _jobs.get(jid)
+            if not job or job["status"] not in ("queued", "running"):
+                continue
+            if job["status"] == "queued":
+                job.update(status="cancelled", error="Stopped.", done_at=time.time())
+        with _controls_lock:
+            control = _controls.get(jid)
+        if control:
+            control.cancel()
+        stopped += 1
+    if stopped:
+        store.append_msg("devin", "■ Stopped.")
+    return {"stopped": stopped}
 
 
 @app.get("/api/modes")

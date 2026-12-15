@@ -1,5 +1,5 @@
 /* Tiny SW: cache static shell, network-first for everything else. */
-const CACHE = "dvb-v3";
+const CACHE = "dvb-v4";
 const SHELL = ["./", "static/index.html", "static/style.css", "static/app.js", "static/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
