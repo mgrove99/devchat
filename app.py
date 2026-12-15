@@ -39,12 +39,12 @@ def _set_job(jid, **kw):
 
 def _worker():
     while True:
-        jid, text, mode, workspace, session_id = _queue.get()
+        jid, text, mode, model, workspace, session_id = _queue.get()
         _set_job(jid, status="running")
         try:
             prompt = runner.build_prompt(text, mode)
             res = runner.run_turn(
-                prompt, cwd=workspace, session_id=session_id, mode=mode
+                prompt, cwd=workspace, session_id=session_id, mode=mode, model=model
             )
             if res["ok"]:
                 reply = res["text"]
@@ -123,11 +123,15 @@ class ModeBody(BaseModel):
     mode: str
 
 
+class ModelBody(BaseModel):
+    model: str
+
+
 @app.get("/api/state")
 def api_state():
     snap = store.snapshot()
     snap.update(
-        model=runner.MODEL,
+        model=store.get("model") or runner.MODEL,
         model_label=runner.MODEL_LABEL,
         busy=_busy(),
         pending=_pending_jobs(),
@@ -147,7 +151,8 @@ def api_send(body: SendBody):
     if not text:
         return JSONResponse({"error": "empty"}, status_code=400)
     jid = uuid.uuid4().hex[:10]
-    mode = store.get("mode") or "bypass"
+    mode = store.get("mode") or runner.DEFAULT_MODE
+    model = store.get("model") or runner.MODEL
     workspace = store.get("workspace")
     session_id = store.get("session_id")
     with _jobs_lock:
@@ -160,9 +165,10 @@ def api_send(body: SendBody):
             "started": time.time(),
             "prompt": text,
             "mode": mode,
+            "model": model,
         }
     store.append_msg("user", text)
-    _queue.put((jid, text, mode, workspace, session_id))
+    _queue.put((jid, text, mode, model, workspace, session_id))
     return {"job_id": jid, "queued": _busy()}
 
 
@@ -175,11 +181,31 @@ def api_job(jid: str):
     return job
 
 
+@app.get("/api/modes")
+def api_modes():
+    return {"modes": runner.MODES, "current": store.get("mode") or runner.DEFAULT_MODE}
+
+
 @app.post("/api/mode")
 def api_mode(body: ModeBody):
-    mode = body.mode if body.mode in ("bypass", "ask") else "bypass"
+    mode = body.mode if body.mode in runner.MODE_KEYS else runner.DEFAULT_MODE
     store.set_state(mode=mode)
     return {"mode": mode}
+
+
+@app.get("/api/models")
+def api_models():
+    return {"models": runner.list_models(), "current": store.get("model") or runner.MODEL}
+
+
+@app.post("/api/model")
+def api_model(body: ModelBody):
+    uid = body.model.strip()
+    known = {m["uid"] for m in runner.list_models()}
+    if not uid or (known and uid not in known):
+        return JSONResponse({"error": "unknown model"}, status_code=400)
+    store.set_state(model=uid)
+    return {"model": uid}
 
 
 @app.post("/api/workspace")

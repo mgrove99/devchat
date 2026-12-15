@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 DEFAULT_EXE = (
     r"C:\Users\Security\AppData\Local\Programs\Devin\resources\app"
@@ -21,6 +22,38 @@ TURN_TIMEOUT = int(os.environ.get("DEVIN_BRIDGE_TIMEOUT", "900"))
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[@-Z\\-_]")
 SPOKEN_RE = re.compile(r"<spoken>(.*?)</spoken>", re.DOTALL | re.IGNORECASE)
+
+# Picker catalog — agent profiles (ask/plan) + CLI permission modes.
+# Served by GET /api/modes; the phone renders one row per entry.
+MODES = [
+    {"key": "ask", "label": "Ask",
+     "desc": "Questions and answers only — never touches anything."},
+    {"key": "plan", "label": "Plan",
+     "desc": "Thinks it through and writes a plan — no actions taken."},
+    {"key": "normal", "label": "Normal",
+     "desc": "Standard mode. Unapproved actions get refused — the bridge can't answer prompts."},
+    {"key": "accept-edits", "label": "Accept edits",
+     "desc": "File edits run free; commands and risky actions still refused."},
+    {"key": "smart", "label": "Smart",
+     "desc": "Routine safe work runs on its own; risky actions refused."},
+    {"key": "bypass", "label": "Bypass",
+     "desc": "Runs everything, never asks — full power."},
+    {"key": "autonomous", "label": "Autonomous",
+     "desc": "Full run inside the OS sandbox (research preview)."},
+]
+MODE_KEYS = {m["key"] for m in MODES}
+DEFAULT_MODE = "bypass"
+
+# --permission-mode flag value per picker key (CLI accepts: normal,
+# accept-edits, smart, dangerous, autonomous). ask/plan get normal — the
+# slash profile means they don't act anyway.
+PERMISSION_FLAG = {
+    "normal": "normal",
+    "accept-edits": "accept-edits",
+    "smart": "smart",
+    "bypass": "dangerous",
+    "autonomous": "autonomous",
+}
 
 SPOKEN_SUFFIX = (
     "\n\n[Bridge formatting note — applies to every reply: give your full normal "
@@ -49,19 +82,64 @@ def _clean(text):
 
 def build_prompt(text, mode):
     prompt = text.strip()
-    if mode == "ask" and not prompt.lower().startswith("/"):
-        prompt = "/ask " + prompt
+    if mode in ("ask", "plan") and not prompt.lower().startswith("/"):
+        prompt = f"/{mode} " + prompt
     return prompt + SPOKEN_SUFFIX
 
 
-def run_turn(prompt, cwd, session_id=None, mode="bypass", timeout=TURN_TIMEOUT):
+_models_cache = {"at": 0.0, "models": []}
+MODELS_TTL = 300
+
+
+def list_models():
+    """Flatten `devin models list --format json` into picker rows (cached ~5 min)."""
+    now = time.time()
+    if _models_cache["models"] and now - _models_cache["at"] < MODELS_TTL:
+        return _models_cache["models"]
+    try:
+        cp = subprocess.run(
+            [find_devin(), "models", "list", "--format", "json"],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            creationflags=_flags(),
+        )
+        data = json.loads(cp.stdout or "{}")
+    except Exception:
+        return _models_cache["models"] or []
+    out = []
+    for fam in data.get("families") or []:
+        flabel = fam.get("family_label") or ""
+        for v in fam.get("variants") or []:
+            out.append(
+                {
+                    "uid": v.get("model_uid"),
+                    "label": v.get("label") or v.get("model_uid"),
+                    "family": flabel,
+                    "desc": v.get("description") or v.get("cost_summary") or "",
+                    "tier": v.get("cost_tier") or "",
+                    "new": bool(v.get("is_new")),
+                    "beta": bool(v.get("is_beta")),
+                }
+            )
+    # Free tier first — that's what this account uses — then family/label order.
+    out.sort(key=lambda m: ("free" not in m["tier"].lower(), m["family"], m["label"]))
+    _models_cache.update(at=now, models=out)
+    return out
+
+
+def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeout=TURN_TIMEOUT):
     """One devin -p turn. Returns {ok, text|error, raw_err}."""
     args = [find_devin()]
     if session_id:
         args += ["-r", session_id]
-    args += ["--model", MODEL, "--respect-workspace-trust", "false"]
-    if mode == "bypass":
-        args += ["--permission-mode", "bypass"]
+    args += ["--model", model or MODEL, "--respect-workspace-trust", "false"]
+    if mode == "autonomous":
+        args += ["--sandbox"]
+    args += ["--permission-mode", PERMISSION_FLAG.get(mode, "normal")]
     args += ["-p", "--", prompt]
 
     try:

@@ -4,7 +4,10 @@
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
 const micBtn = $("micBtn"), micLabel = $("micLabel"), modeBtn = $("modeBtn");
-const sendBtn = $("sendBtn"), newBtn = $("newBtn"), wsSel = $("wsSel");
+const sendBtn = $("sendBtn"), newBtn = $("newBtn"), wsBtn = $("wsBtn");
+const modelBadge = $("modelBadge");
+const pickSheet = $("pickSheet"), pickTitle = $("pickTitle"), pickList = $("pickList");
+const pickFilter = $("pickFilter");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn"), remicChk = $("remicChk");
 
@@ -73,6 +76,7 @@ async function pollState() {
     working = s.busy;
     setStatus(s);
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
+    if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
     if (s.last_spoken) lastSpoken = s.last_spoken;
   } catch (_) { /* offline blip */ }
 }
@@ -91,16 +95,29 @@ function setStatus(s) {
 }
 
 /* ---------- workspaces ---------- */
+let wsCatalog = [], currentWs = "";
+
+function shortWs(p) { return (p || "").replace(/^C:\\Projects\\?/i, ""); }
+
 async function loadWorkspaces() {
-  const w = await (await fetch("api/workspaces")).json();
-  wsSel.innerHTML = "";
-  w.workspaces.forEach((p) => {
-    const o = document.createElement("option");
-    o.value = p;
-    o.textContent = p.replace(/^C:\\Projects\\?/, "");
-    if (p === w.current) o.selected = true;
-    wsSel.appendChild(o);
+  try {
+    const w = await (await fetch("api/workspaces")).json();
+    wsCatalog = w.workspaces || [];
+    currentWs = w.current || "";
+    wsBtn.textContent = shortWs(currentWs) || "Workspace…";
+  } catch (_) { /* offline blip */ }
+}
+
+async function selectWorkspace(path) {
+  await fetch("api/workspace", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
   });
+  currentWs = path;
+  wsBtn.textContent = shortWs(path);
+  seenIds.clear();
+  chat.innerHTML = "";
+  pollState();
 }
 
 /* ---------- send + job poll ---------- */
@@ -263,19 +280,137 @@ muteBtn.onclick = () => {
 stopSpeakBtn.onclick = () => { speechSynthesis.cancel(); afterSpeech(); };
 replayBtn.onclick = () => { if (lastSpoken) speak(lastSpoken); };
 
+/* ---------- picker sheet (shared by mode / model / workspace) ---------- */
+const PICK_CAP = 300; // long catalogs render capped — the filter narrows the rest
+
+function openSheet(title, items, currentKey, render, onPick) {
+  pickTitle.textContent = title;
+  items.forEach((it) => { it._hay = Object.values(it).join(" ").toLowerCase(); });
+  pickFilter.hidden = items.length <= 15;
+  pickFilter.value = "";
+  pickFilter.oninput = () => draw(pickFilter.value);
+  function draw(q) {
+    pickList.innerHTML = "";
+    const ql = (q || "").trim().toLowerCase();
+    const shown = items.filter((it) => !ql || it._hay.includes(ql));
+    shown.slice(0, PICK_CAP).forEach((it) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pick-row" + (it.key === currentKey ? " sel" : "");
+      b.innerHTML = render(it);
+      b.onclick = () => { pickSheet.hidden = true; onPick(it); };
+      pickList.appendChild(b);
+    });
+    if (shown.length > PICK_CAP) {
+      const more = document.createElement("div");
+      more.className = "pick-more";
+      more.textContent = `…and ${shown.length - PICK_CAP} more — filter to narrow`;
+      pickList.appendChild(more);
+    }
+  }
+  draw("");
+  pickSheet.hidden = false;
+}
+pickSheet.onclick = (e) => { if (e.target === pickSheet) pickSheet.hidden = true; };
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") pickSheet.hidden = true;
+});
+
+function pickRow(nameHtml, descText, chipHtml) {
+  return (
+    `<span class="pick-name">${nameHtml}${chipHtml ? " " + chipHtml : ""}</span>` +
+    (descText ? `<span class="pick-desc">${esc(descText)}</span>` : "")
+  );
+}
+
+const tierClass = (t) =>
+  /free/i.test(t || "") ? "free" : /cost|standard|premium|high/i.test(t || "") ? "cost" : "mid";
+const tierChip = (t) => (t ? `<span class="chip ${tierClass(t)}">${esc(t)}</span>` : "");
+
+/* ---------- mode ---------- */
+let modeCatalog = [];
+
+async function loadModes() {
+  try {
+    const r = await (await fetch("api/modes")).json();
+    modeCatalog = r.modes || [];
+    if (r.current && r.current !== modeBtn.dataset.mode) setModeBtn(r.current);
+  } catch (_) { /* offline blip */ }
+}
+
 function setModeBtn(m) {
   modeBtn.dataset.mode = m;
-  modeBtn.textContent = m === "ask" ? "ASK" : "BYPASS";
+  const item = modeCatalog.find((x) => x.key === m);
+  modeBtn.textContent = (item ? item.label : m).toUpperCase();
   modeBtn.className = "mode-btn " + m;
 }
-modeBtn.onclick = async () => {
-  const next = (modeBtn.dataset.mode === "bypass") ? "ask" : "bypass";
-  setModeBtn(next);
-  await fetch("api/mode", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: next }),
-  });
-};
+
+modeBtn.onclick = () =>
+  openSheet(
+    "Devin mode",
+    modeCatalog,
+    modeBtn.dataset.mode,
+    (m) => pickRow(esc(m.label), m.desc),
+    async (m) => {
+      setModeBtn(m.key);
+      await fetch("api/mode", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: m.key }),
+      });
+    }
+  );
+
+/* ---------- model ---------- */
+let modelCatalog = [], currentModelUid = "";
+
+async function loadModels() {
+  try {
+    const r = await (await fetch("api/models")).json();
+    modelCatalog = r.models || [];
+    if (r.current) { currentModelUid = r.current; setBadge(); }
+  } catch (_) { /* offline blip */ }
+}
+
+function setBadge() {
+  const m = modelCatalog.find((x) => x.uid === currentModelUid);
+  modelBadge.textContent = m
+    ? m.label + (m.tier ? " · " + m.tier : "")
+    : currentModelUid || "Model…";
+  modelBadge.className =
+    "model-badge" + (m && m.tier ? " tier-" + tierClass(m.tier) : "");
+}
+
+modelBadge.onclick = () =>
+  openSheet(
+    "Model",
+    modelCatalog.map((m) => ({ ...m, key: m.uid })),
+    currentModelUid,
+    (m) =>
+      pickRow(
+        esc(m.label) + (m.new ? ' <span class="chip new">NEW</span>' : "") +
+          (m.beta ? ' <span class="chip mid">BETA</span>' : ""),
+        m.desc || m.family,
+        tierChip(m.tier)
+      ),
+    async (m) => {
+      currentModelUid = m.uid;
+      setBadge();
+      await fetch("api/model", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: m.uid }),
+      });
+    }
+  );
+
+/* ---------- workspace picker ---------- */
+wsBtn.onclick = () =>
+  openSheet(
+    "Workspace",
+    wsCatalog.map((p) => ({ key: p, path: p })),
+    currentWs,
+    (w) => pickRow(esc(shortWs(w.path) || w.path), w.path),
+    (w) => selectWorkspace(w.path)
+  );
 
 newBtn.onclick = async () => {
   await fetch("api/new", { method: "POST" });
@@ -285,20 +420,12 @@ newBtn.onclick = async () => {
   pollState();
 };
 
-wsSel.onchange = async () => {
-  await fetch("api/workspace", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path: wsSel.value }),
-  });
-  seenIds.clear();
-  chat.innerHTML = "";
-  pollState();
-};
-
 /* ---------- boot ---------- */
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
 }
+loadModes();
+loadModels();
 loadWorkspaces();
 pollState();
 setInterval(pollState, 3000);
