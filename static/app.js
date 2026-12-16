@@ -415,11 +415,11 @@ function setStatusText(t, holdSec) {
 
 /* ---------- wiring ---------- */
 micBtn.onclick = () => {
-  if (listening || wantListening) { stopMic(); return; }
+  if (listening || wantListening) { xlog("mic stop tap"); stopMic(); return; }
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v16 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v17 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -639,6 +639,7 @@ chatBtn.onclick = () =>
   );
 
 /* ---------- boot ---------- */
+xlog("app boot v17 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
 }
