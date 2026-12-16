@@ -253,7 +253,7 @@ function speechErrorText(err) {
   switch (err) {
     case "not-allowed":
     case "service-not-allowed":
-      return "Microphone is blocked — allow mic access for this app (Settings → Apps → DevinTalk → Permissions), then tap again.";
+      return "Microphone is blocked — allow mic access for this app (Settings → Apps → SITE AccessHub → Permissions), then tap again.";
     case "audio-capture":
       return "No working microphone found on this phone.";
     case "network":
@@ -352,7 +352,10 @@ function tryStart() {
      leaving a dead "listening" button. */
   startTimer = setTimeout(() => {
     if (rec && wantListening && !listening)
-      micFail("Microphone didn't start — check mic access and tap again.");
+      micFail(
+        "Microphone didn't start — check mic access and tap again " +
+          "(or use your keyboard's mic in the text box)."
+      );
   }, 4000);
 }
 
@@ -415,7 +418,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v18 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v19 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -635,7 +638,7 @@ chatBtn.onclick = () =>
   );
 
 /* ---------- boot ---------- */
-xlog("app boot v18 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v19 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
 }
