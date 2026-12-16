@@ -1,6 +1,6 @@
 {
-  "name": "Devin Voice Bridge",
-  "short_name": "DevinTalk",
+  "name": "Devin",
+  "short_name": "Devin",
   "description": "Hands-free walkie-talkie bridge to Devin CLI",
   "start_url": "../",
   "scope": "../",
