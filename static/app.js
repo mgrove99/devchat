@@ -233,9 +233,9 @@ const STANDALONE_PWA =
   (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
   navigator.standalone === true;
 
-let micGranted = false;  // getUserMedia preflight already succeeded this session
 let startTimer = null;   // watchdog: start() that never reaches onstart
 let restartPending = false; // session ended, auto-restart scheduled
+let netErrStreak = 0;    // consecutive 'network' speech errors without a start
 
 /* Phone-side diagnostics land in bridge.log so we can see what an
    installed PWA actually did instead of guessing. */
@@ -268,21 +268,10 @@ function speechErrorText(err) {
 function startMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { micFail("No speech recognition on this browser."); return; }
-  /* getUserMedia is LOG-ONLY on purpose: on Android it tests a different
-     permission path than SpeechRecognition — it can be denied (or hang
-     forever in a WebAPK) while speech recognition still works — so it
-     must never block or fail the mic. Its result still lands in
-     bridge.log for diagnosis. */
-  if (!micGranted && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(
-      (s) => {
-        micGranted = true;
-        s.getTracks().forEach((t) => t.stop());
-        xlog("mic preflight ok");
-      },
-      (e) => { xlog("mic preflight failed (log-only): " + ((e && e.name) || e)); }
-    );
-  }
+  /* No getUserMedia preflight at all: on Android the mic is single-client,
+     so a parallel gUM acquire can steal the audio session out from under
+     SpeechRecognition (observed live: onstart → aborted). Site mic state
+     still shows in the tap log line via permissions.query. */
   beginRecognition(SR);
 }
 
@@ -296,6 +285,7 @@ function beginRecognition(SR) {
   rec.onstart = () => {
     clearTimeout(startTimer);
     listening = true;
+    netErrStreak = 0;
     xlog("rec onstart");
     paintMicUI();
   };
@@ -339,8 +329,14 @@ function beginRecognition(SR) {
   rec.onerror = (e) => {
     const err = (e && e.error) || "";
     xlog("rec error: " + (err || "unknown"));
-    /* no-speech/aborted are routine — onend drives the restart. */
+    /* no-speech/aborted are routine — onend drives the restart.
+       'network' is often transient on phones — retry a few times before
+       giving up so one blip doesn't disarm the mic. */
     if (err === "no-speech" || err === "aborted") return;
+    if (err === "network") {
+      if (++netErrStreak >= 3) micFail(speechErrorText(err));
+      return;
+    }
     micFail(speechErrorText(err || "unknown"));
   };
   tryStart();
@@ -419,7 +415,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v17 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v18 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -639,7 +635,7 @@ chatBtn.onclick = () =>
   );
 
 /* ---------- boot ---------- */
-xlog("app boot v17 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v18 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
 }
