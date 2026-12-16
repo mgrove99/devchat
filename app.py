@@ -175,6 +175,10 @@ class ModelBody(BaseModel):
     model: str
 
 
+class LogBody(BaseModel):
+    line: str = ""
+
+
 @app.get("/api/health")
 def api_health():
     return {"ok": True, "busy": _busy()}
@@ -337,6 +341,18 @@ def api_chat(body: ChatBody):
 @app.post("/api/new")
 def api_new(chat: str = ""):
     store.clear_chat(chat or None)
+    return {"ok": True}
+
+
+@app.post("/api/client-log")
+def api_client_log(body: LogBody):
+    """Phone-side diagnostics (mic flow etc.) land in bridge.log."""
+    line = (body.line or "").strip()[:300]
+    if line:
+        try:
+            sys.stderr.write("client: " + line + "\n")
+        except Exception:
+            pass
     return {"ok": True}
 
 

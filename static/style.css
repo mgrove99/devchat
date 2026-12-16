@@ -72,6 +72,12 @@ body { display: flex; flex-direction: column; }
 .msg.devin a { color: var(--accent); }
 .msg.devin table { border-collapse: collapse; font-size: 13px; }
 .msg.devin td, .msg.devin th { border: 1px solid var(--line); padding: 3px 7px; }
+/* Local system notices (mic failures etc.) — can't be missed. */
+.msg.sys {
+  align-self: center; max-width: 100%; text-align: center;
+  background: transparent; border: 1px dashed var(--warn);
+  color: var(--warn); font-size: 13px;
+}
 
 .status-bar {
   padding: 6px 12px; font-size: 13px; color: var(--dim);

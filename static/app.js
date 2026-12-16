@@ -237,11 +237,23 @@ let micGranted = false;  // getUserMedia preflight already succeeded this sessio
 let startTimer = null;   // watchdog: start() that never reaches onstart
 let restartPending = false; // session ended, auto-restart scheduled
 
+/* Phone-side diagnostics land in bridge.log so we can see what an
+   installed PWA actually did instead of guessing. */
+function xlog(line) {
+  try {
+    fetch("api/client-log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ line: String(line).slice(0, 300) }),
+    }).catch(() => {});
+  } catch (_) {}
+}
+
 function speechErrorText(err) {
   switch (err) {
     case "not-allowed":
     case "service-not-allowed":
-      return "Microphone is blocked — allow mic access for this app, then tap again.";
+      return "Microphone is blocked — allow mic access for this app (Settings → Apps → DevinTalk → Permissions), then tap again.";
     case "audio-capture":
       return "No working microphone found on this phone.";
     case "network":
@@ -253,29 +265,35 @@ function speechErrorText(err) {
   }
 }
 
-async function startMic() {
+function gumErrorText(e) {
+  const name = (e && e.name) || "";
+  if (name === "NotAllowedError" || name === "SecurityError")
+    return speechErrorText("not-allowed");
+  if (name === "NotFoundError" || name === "OverconstrainedError")
+    return speechErrorText("audio-capture");
+  return "Mic failed to start: " + (name || e);
+}
+
+function startMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { micFail("No speech recognition on this browser."); return; }
-  /* Preflight the mic once per session: in an installed PWA the
-     SpeechRecognition permission prompt can be swallowed, leaving a dead
-     "listening" button — getUserMedia surfaces the real prompt/denial. */
+  /* Mic preflight runs in PARALLEL — never gate on it. Installed WebAPKs
+     can leave the getUserMedia promise pending forever (no prompt, no
+     rejection), which would freeze the button at "Starting mic…". If it
+     rejects while we're still waiting for onstart, that denial is the
+     likely cause, so surface it. */
   if (!micGranted && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-      s.getTracks().forEach((t) => t.stop());
-      micGranted = true;
-    } catch (e) {
-      const name = (e && e.name) || "";
-      micFail(
-        name === "NotAllowedError" || name === "SecurityError"
-          ? "Microphone is blocked — allow mic access for this app, then tap again."
-          : name === "NotFoundError" || name === "OverconstrainedError"
-          ? "No working microphone found on this phone."
-          : "Mic failed to start: " + (name || e)
-      );
-      return;
-    }
-    if (!wantListening) return; // stopped while the permission prompt was up
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(
+      (s) => {
+        micGranted = true;
+        s.getTracks().forEach((t) => t.stop());
+        xlog("mic preflight ok");
+      },
+      (e) => {
+        xlog("mic preflight failed: " + ((e && e.name) || e));
+        if (wantListening && !listening) micFail(gumErrorText(e));
+      }
+    );
   }
   beginRecognition(SR);
 }
@@ -290,6 +308,7 @@ function beginRecognition(SR) {
   rec.onstart = () => {
     clearTimeout(startTimer);
     listening = true;
+    xlog("rec onstart");
     paintMicUI();
   };
   rec.onresult = (e) => {
@@ -315,6 +334,7 @@ function beginRecognition(SR) {
   rec.onend = () => {
     if (rec !== r) return; // superseded by a newer recognizer — ignore
     listening = false;
+    xlog("rec onend want=" + wantListening + " working=" + working);
     if (wantListening && !working) {
       restartPending = true;
       setTimeout(() => {
@@ -330,6 +350,7 @@ function beginRecognition(SR) {
   };
   rec.onerror = (e) => {
     const err = (e && e.error) || "";
+    xlog("rec error: " + (err || "unknown"));
     /* no-speech/aborted are routine — onend drives the restart. */
     if (err === "no-speech" || err === "aborted") return;
     micFail(speechErrorText(err || "unknown"));
@@ -384,6 +405,18 @@ function micFail(msg) {
   if (rec) { try { rec.abort(); } catch (_) {} rec = null; }
   paintMicUI();
   setStatusText(msg, 10);
+  sysBubble(msg);
+  xlog("micFail: " + msg);
+}
+
+/* Mic failures are too important for the small status line alone — drop a
+   visible bubble in the transcript like the "■ Stopped." markers. */
+function sysBubble(text) {
+  const div = document.createElement("div");
+  div.className = "msg sys";
+  div.textContent = "⚠ " + text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
 }
 
 function setStatusText(t, holdSec) {
@@ -395,6 +428,7 @@ function setStatusText(t, holdSec) {
 micBtn.onclick = () => {
   if (listening || wantListening) { stopMic(); return; }
   wantListening = true;
+  xlog("mic tap standalone=" + STANDALONE_PWA);
   paintMicUI();
   startMic();
 };
