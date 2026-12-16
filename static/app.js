@@ -417,8 +417,9 @@ function setStatusText(t, holdSec) {
 micBtn.onclick = () => {
   if (listening || wantListening) { stopMic(); return; }
   wantListening = true;
-  /* version tag proves which app.js the client actually loaded */
-  xlog("mic tap v15 standalone=" + STANDALONE_PWA);
+  /* version + host tags prove which app.js and which origin the client
+     actually loaded (PWA permission is per-origin). */
+  xlog("mic tap v16 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
