@@ -1,4 +1,5 @@
 {
+  "id": "../",
   "name": "Devin Voice Bridge",
   "short_name": "DevinTalk",
   "description": "Hands-free walkie-talkie bridge to Devin CLI",
