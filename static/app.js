@@ -85,7 +85,7 @@ async function pollState() {
     chatCatalog = s.chats || [];
     setChatBtn();
     (s.transcript || []).forEach(renderMsg);
-    working = s.busy;
+    if (s.busy !== working) { working = s.busy; paintMicUI(); }
     setStatus(s);
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
@@ -93,7 +93,17 @@ async function pollState() {
   } catch (_) { /* offline blip */ }
 }
 
+/* A setStatusText note holds for a few seconds so one-off messages (mic
+   errors, "Stopped.") aren't wiped by the 1s status refresh tick. */
+let statusNote = null;
+
 function setStatus(s) {
+  if (statusNote && Date.now() < statusNote.until) {
+    statusBar.hidden = false;
+    statusBar.textContent = statusNote.text;
+    return;
+  }
+  statusNote = null;
   if (s.busy && s.pending && s.pending.length) {
     const j = s.pending[0];
     const secs = Math.round(Date.now() / 1000 - j.started);
@@ -217,15 +227,71 @@ function stripTrigger(t) {
   return null;
 }
 
-function startMic() {
+/* Installed-PWA Chrome is flaky with continuous recognition sessions —
+   run single-shot there and let the onend restart loop carry it. */
+const STANDALONE_PWA =
+  (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+  navigator.standalone === true;
+
+let micGranted = false;  // getUserMedia preflight already succeeded this session
+let startTimer = null;   // watchdog: start() that never reaches onstart
+let restartPending = false; // session ended, auto-restart scheduled
+
+function speechErrorText(err) {
+  switch (err) {
+    case "not-allowed":
+    case "service-not-allowed":
+      return "Microphone is blocked — allow mic access for this app, then tap again.";
+    case "audio-capture":
+      return "No working microphone found on this phone.";
+    case "network":
+      return "Speech service needs the network — check the connection.";
+    case "language-not-supported":
+      return "Speech language isn't supported on this browser.";
+    default:
+      return "Mic error: " + err;
+  }
+}
+
+async function startMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { setStatusText("No speech recognition on this browser."); return; }
+  if (!SR) { micFail("No speech recognition on this browser."); return; }
+  /* Preflight the mic once per session: in an installed PWA the
+     SpeechRecognition permission prompt can be swallowed, leaving a dead
+     "listening" button — getUserMedia surfaces the real prompt/denial. */
+  if (!micGranted && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s.getTracks().forEach((t) => t.stop());
+      micGranted = true;
+    } catch (e) {
+      const name = (e && e.name) || "";
+      micFail(
+        name === "NotAllowedError" || name === "SecurityError"
+          ? "Microphone is blocked — allow mic access for this app, then tap again."
+          : name === "NotFoundError" || name === "OverconstrainedError"
+          ? "No working microphone found on this phone."
+          : "Mic failed to start: " + (name || e)
+      );
+      return;
+    }
+    if (!wantListening) return; // stopped while the permission prompt was up
+  }
+  beginRecognition(SR);
+}
+
+function beginRecognition(SR) {
   if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
-  rec = new SR();
+  const r = (rec = new SR());
   rec.lang = "en-US";
-  rec.continuous = true;
+  rec.continuous = !STANDALONE_PWA;
   rec.interimResults = true;
   let base = draft.value ? draft.value + " " : "";
+  rec.onstart = () => {
+    clearTimeout(startTimer);
+    listening = true;
+    paintMicUI();
+  };
   rec.onresult = (e) => {
     let final = "", interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -247,39 +313,89 @@ function startMic() {
     }
   };
   rec.onend = () => {
-    if (wantListening && !working) setTimeout(() => { if (wantListening) tryStart(); }, 350);
+    if (rec !== r) return; // superseded by a newer recognizer — ignore
+    listening = false;
+    if (wantListening && !working) {
+      restartPending = true;
+      setTimeout(() => {
+        if (wantListening && rec === r && !working) tryStart();
+        else restartPending = false;
+        paintMicUI();
+      }, 350);
+    } else if (wantListening && !remicChk.checked) {
+      /* armed but no re-mic after reply — this was the last session. */
+      wantListening = false;
+    }
+    paintMicUI();
   };
-  rec.onerror = () => {};
+  rec.onerror = (e) => {
+    const err = (e && e.error) || "";
+    /* no-speech/aborted are routine — onend drives the restart. */
+    if (err === "no-speech" || err === "aborted") return;
+    micFail(speechErrorText(err || "unknown"));
+  };
   tryStart();
 }
 
-function tryStart() { try { rec && rec.start(); } catch (_) {} }
+function tryStart() {
+  restartPending = false;
+  if (!rec) return;
+  try { rec.start(); } catch (_) { /* double-start is harmless */ }
+  clearTimeout(startTimer);
+  /* If start() never reaches onstart (silent stall), surface it instead of
+     leaving a dead "listening" button. */
+  startTimer = setTimeout(() => {
+    if (rec && wantListening && !listening)
+      micFail("Microphone didn't start — check mic access and tap again.");
+  }, 4000);
+}
 
-function setMicUI(on) {
-  listening = on;
-  micBtn.classList.toggle("on", on);
-  micBtn.setAttribute("aria-pressed", on ? "true" : "false");
-  micLabel.textContent = on ? "Listening — tap to stop" : "Start listening";
-  draft.classList.toggle("listening", on);
-  draft.placeholder = on ? "Listening… say “send it” to send" : "Speak or type…";
+/* Mic UI is derived from state, never set optimistically: listening
+   (onstart fired, session live) or restartPending (between auto-restart
+   sessions — still effectively listening). Armed but cold shows
+   "Starting mic…", or "Mic paused" while Devin works. */
+function paintMicUI() {
+  const hot = listening || restartPending;
+  micBtn.classList.toggle("on", hot);
+  micBtn.setAttribute("aria-pressed", wantListening ? "true" : "false");
+  micLabel.textContent = hot
+    ? "Listening — tap to stop"
+    : wantListening
+    ? working ? "Mic paused — tap to stop" : "Starting mic…"
+    : "Start listening";
+  draft.classList.toggle("listening", hot);
+  draft.placeholder = hot ? "Listening… say “send it” to send" : "Speak or type…";
 }
 
 function stopMic() {
   wantListening = false;
+  listening = false;
+  restartPending = false;
+  clearTimeout(startTimer);
   if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
-  setMicUI(false);
+  paintMicUI();
 }
 
-function setStatusText(t) {
-  statusBar.hidden = false;
-  statusBar.textContent = t;
+function micFail(msg) {
+  wantListening = false;
+  listening = false;
+  restartPending = false;
+  clearTimeout(startTimer);
+  if (rec) { try { rec.abort(); } catch (_) {} rec = null; }
+  paintMicUI();
+  setStatusText(msg, 10);
+}
+
+function setStatusText(t, holdSec) {
+  statusNote = t ? { text: t, until: Date.now() + (holdSec || 6) * 1000 } : null;
+  setStatus(lastStatus);
 }
 
 /* ---------- wiring ---------- */
 micBtn.onclick = () => {
   if (listening || wantListening) { stopMic(); return; }
   wantListening = true;
-  setMicUI(true);
+  paintMicUI();
   startMic();
 };
 
