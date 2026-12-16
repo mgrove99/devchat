@@ -227,8 +227,10 @@ function stripTrigger(t) {
   return null;
 }
 
-/* Installed-PWA Chrome is flaky with continuous recognition sessions —
-   run single-shot there and let the onend restart loop carry it. */
+/* continuous=true holds the session open through pauses instead of ending
+   after every utterance — single-shot on Android made the mic audibly
+   click off/on on each restart. If a session still ends early, the onend
+   restart loop below degrades to the same behavior. */
 const STANDALONE_PWA =
   (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
   navigator.standalone === true;
@@ -279,7 +281,7 @@ function beginRecognition(SR) {
   if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
   const r = (rec = new SR());
   rec.lang = "en-US";
-  rec.continuous = !STANDALONE_PWA;
+  rec.continuous = true;
   rec.interimResults = true;
   let base = draft.value ? draft.value + " " : "";
   rec.onstart = () => {
@@ -319,7 +321,7 @@ function beginRecognition(SR) {
         if (wantListening && rec === r && !working) tryStart();
         else restartPending = false;
         paintMicUI();
-      }, 350);
+      }, 100);
     } else if (wantListening && !remicChk.checked) {
       /* armed but no re-mic after reply — this was the last session. */
       wantListening = false;
@@ -418,7 +420,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v20 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v21 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -603,30 +605,35 @@ function setChatBtn() {
 }
 
 async function switchChat(c) {
+  xlog("chat pick: " + c.key);
   if (c.key === "__new") {
     try {
       c = await (await fetch("api/chats/new", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
       })).json();
-    } catch (_) { return; }
+      xlog("chats/new -> " + JSON.stringify(c).slice(0, 120));
+    } catch (e) { xlog("chats/new threw: " + e); return; }
   }
   chatId = c.id || c.key;
   chatTitle = c.title || chatTitle;
   if (PINNED_CHAT) {
     history.replaceState(null, "", "?chat=" + encodeURIComponent(chatId));
   } else {
-    await fetch("api/chat", {
+    const r = await fetch("api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: chatId }),
     });
+    xlog("api/chat -> " + r.status);
   }
   seenIds.clear();
   chat.innerHTML = "";
   setChatBtn();
+  setStatusText("On " + (chatTitle || chatId) + ".", 5);
   pollState();
 }
 
-chatBtn.onclick = () =>
+chatBtn.onclick = () => {
+  xlog("chat tap — " + chatCatalog.length + " chats");
   openSheet(
     "Chats",
     chatCatalog
@@ -636,9 +643,10 @@ chatBtn.onclick = () =>
     (c) => pickRow(esc(c.title), c.key === "__new" ? "Start a fresh conversation" : ""),
     switchChat
   );
+};
 
 /* ---------- boot ---------- */
-xlog("app boot v20 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v21 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker
