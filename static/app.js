@@ -349,7 +349,8 @@ function beginRecognition(SR) {
 function tryStart() {
   restartPending = false;
   if (!rec) return;
-  try { rec.start(); } catch (_) { /* double-start is harmless */ }
+  try { rec.start(); xlog("rec start() ok"); }
+  catch (e) { xlog("rec start() threw: " + ((e && e.name) || e)); }
   clearTimeout(startTimer);
   /* If start() never reaches onstart (silent stall), surface it instead of
      leaving a dead "listening" button. */
@@ -416,7 +417,13 @@ function setStatusText(t, holdSec) {
 micBtn.onclick = () => {
   if (listening || wantListening) { stopMic(); return; }
   wantListening = true;
-  xlog("mic tap standalone=" + STANDALONE_PWA);
+  /* version tag proves which app.js the client actually loaded */
+  xlog("mic tap v15 standalone=" + STANDALONE_PWA);
+  if (navigator.permissions && navigator.permissions.query)
+    navigator.permissions.query({ name: "microphone" }).then(
+      (p) => xlog("mic permission state: " + p.state),
+      () => xlog("mic permission query failed")
+    );
   paintMicUI();
   startMic();
 };
