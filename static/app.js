@@ -418,7 +418,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v19 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v20 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -638,9 +638,17 @@ chatBtn.onclick = () =>
   );
 
 /* ---------- boot ---------- */
-xlog("app boot v19 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v20 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
+  /* Dead leftover registrations (e.g. an old default-scope /static/ worker
+     or a reg whose install always failed) never control the page but keep
+     stale caches around — drop them. */
+  navigator.serviceWorker.getRegistrations().then((rs) =>
+    rs.forEach((r) => {
+      if (/\/static\/?$/.test(new URL(r.scope).pathname)) r.unregister();
+    })
+  ).catch(() => {});
 }
 loadModes();
 loadModels();

@@ -1,6 +1,10 @@
-/* Tiny SW: cache static shell, network-first for everything else. */
-const CACHE = "dvb-v21";
-const SHELL = ["./", "static/index.html", "static/style.css", "static/app.js", "static/pull-refresh.js", "static/manifest.webmanifest"];
+/* Tiny SW: cache static shell, network-first for everything else.
+   SHELL entries resolve relative to THIS script's URL (/static/sw.js):
+   "../" is the app page, bare names are sibling files in /static/.
+   (Prefixing them with "static/" or using "./" 404'd every entry, so
+   addAll failed and no worker ever activated — nothing was installable.) */
+const CACHE = "dvb-v22";
+const SHELL = ["../", "index.html", "style.css", "app.js", "pull-refresh.js", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
