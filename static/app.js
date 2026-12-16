@@ -265,23 +265,14 @@ function speechErrorText(err) {
   }
 }
 
-function gumErrorText(e) {
-  const name = (e && e.name) || "";
-  if (name === "NotAllowedError" || name === "SecurityError")
-    return speechErrorText("not-allowed");
-  if (name === "NotFoundError" || name === "OverconstrainedError")
-    return speechErrorText("audio-capture");
-  return "Mic failed to start: " + (name || e);
-}
-
 function startMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { micFail("No speech recognition on this browser."); return; }
-  /* Mic preflight runs in PARALLEL — never gate on it. Installed WebAPKs
-     can leave the getUserMedia promise pending forever (no prompt, no
-     rejection), which would freeze the button at "Starting mic…". If it
-     rejects while we're still waiting for onstart, that denial is the
-     likely cause, so surface it. */
+  /* getUserMedia is LOG-ONLY on purpose: on Android it tests a different
+     permission path than SpeechRecognition — it can be denied (or hang
+     forever in a WebAPK) while speech recognition still works — so it
+     must never block or fail the mic. Its result still lands in
+     bridge.log for diagnosis. */
   if (!micGranted && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
     navigator.mediaDevices.getUserMedia({ audio: true }).then(
       (s) => {
@@ -289,10 +280,7 @@ function startMic() {
         s.getTracks().forEach((t) => t.stop());
         xlog("mic preflight ok");
       },
-      (e) => {
-        xlog("mic preflight failed: " + ((e && e.name) || e));
-        if (wantListening && !listening) micFail(gumErrorText(e));
-      }
+      (e) => { xlog("mic preflight failed (log-only): " + ((e && e.name) || e)); }
     );
   }
   beginRecognition(SR);
