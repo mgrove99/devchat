@@ -490,10 +490,12 @@ function stopMic() {
        session truly ends, then settles to idle. */
     finishing = true;
     try { rec.stop(); } catch (_) {}
-    /* If onend never lands, don't leave the button spinning forever. */
+    /* If onend never lands, don't leave the button spinning forever —
+       but a buffered speech backlog can flush for ~a minute, so the
+       failsafe has to outlive it (90s), not guess at 3s. */
     setTimeout(() => {
       if (finishing) { finishing = false; rec = null; paintMicUI(); }
-    }, 3000);
+    }, 90000);
   }
   paintMicUI();
 }
