@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "63";
+const APP_VERSION = "65";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -20,6 +20,7 @@ const menuBtn = $("menuBtn"), menuSheet = $("menuSheet"), menuDone = $("menuDone
 const probBtn = $("probBtn"), probSheet = $("probSheet"), probList = $("probList");
 const probLog = $("probLog"), probRecheck = $("probRecheck");
 const probStop = $("probStop"), probDone = $("probDone");
+const probLogin = $("probLogin");
 const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
@@ -45,6 +46,22 @@ let lastStatus = {};
 let pollFails = 0;
 let bridgeDown = false;
 let downNotified = false;
+/* Requests bouncing to the Cloudflare Access login page look exactly like
+   a dead bridge at the network level — same rejected fetch. Asking fetch
+   NOT to follow redirects exposes the bounce as an "opaqueredirect"
+   response, so we can name the real problem: sign-in expired. */
+let pollWall = false;
+
+/* Throws a marker error when the response is a redirect wall instead of
+   API data — call right after every fetch with redirect:"manual". */
+function checkWall(resp) {
+  if (resp.type === "opaqueredirect" || (resp.status >= 300 && resp.status < 400)) {
+    const e = new Error("redirected to sign-in (status " + resp.status + ")");
+    e.accessWall = true;
+    throw e;
+  }
+  return resp;
+}
 
 function fmtAge(secs) {
   return secs < 60 ? secs + "s" : Math.round(secs / 60) + "m";
@@ -148,7 +165,8 @@ async function pollState() {
   const reqChat = chatId;
   try {
     const url = "api/state" + (reqChat ? "?chat=" + encodeURIComponent(reqChat) : "");
-    const s = await (await fetch(url)).json();
+    const s = await checkWall(await fetch(url, { redirect: "manual" })).json();
+    pollWall = false;
     if (bridgeDown) {
       bridgeDown = false;
       downNotified = false;
@@ -181,9 +199,10 @@ async function pollState() {
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
     if (s.last_spoken) lastSpoken = s.last_spoken;
   } catch (e) {
+    pollWall = !!e.accessWall;
     pollFails++;
     if (pollFails === 2 || pollFails % 20 === 0)
-      xlog("pollState fail #" + pollFails + ": " + e);
+      xlog("pollState fail #" + pollFails + (pollWall ? " [sign-in wall]" : "") + ": " + e);
     if (pollFails >= 2 && !bridgeDown) {
       bridgeDown = true;
       setStatus(lastStatus);
@@ -217,7 +236,8 @@ function setStatus(s) {
   if (bridgeDown) {
     statusBar.hidden = false;
     statusBar.innerHTML =
-      `<span class="spin">●</span> ` + esc("Can't reach the bridge — tap for details");
+      `<span class="spin">●</span> ` +
+      esc(pollWall ? "Sign-in expired — tap for details" : "Can't reach the bridge — tap for details");
     statusBar.classList.add("down");
     statusBar.classList.remove("stale", "stuck");
     repin();
@@ -272,8 +292,12 @@ async function openProblemSheet() {
     `<span class="prob-txt"><b>Checking…</b></span></div>`;
   probLog.hidden = true;
   let d = null;
-  try { d = await (await fetch("api/diagnose")).json(); }
-  catch (_) { /* bridge down — diagnose from local state */ }
+  try {
+    d = await checkWall(await fetch("api/diagnose", { redirect: "manual" })).json();
+  } catch (e) {
+    if (e && e.accessWall) pollWall = true;
+    /* bridge down or walled — diagnose from local state */
+  }
   renderDiagnosis(d);
 }
 
@@ -281,9 +305,15 @@ function diagnosisRows(d) {
   const rows = [];
   const row = (cls, ico, head, det) => rows.push({ cls, ico, head, det });
   if (!d) {
-    row("bad", "✕", "Can't reach the bridge",
-      `api/state has failed ${pollFails}× in a row. Check: start-bridge ` +
-      `running on the PC? Phone on the same network or tunnel up?`);
+    if (pollWall)
+      row("bad", "🔑", "Sign-in expired (Cloudflare Access)",
+        "Requests are bouncing to the Access login page instead of reaching " +
+        "the bridge — that's why nothing responds. Tap 'Log in again', do " +
+        "the Cloudflare sign-in, and the app reloads connected.");
+    else
+      row("bad", "✕", "Can't reach the bridge",
+        `api/state has failed ${pollFails}× in a row. Check: start-bridge ` +
+        `running on the PC? Cloudflare tunnel up? Phone on the same network?`);
     return rows;
   }
   if (!d.devin_exe_exists)
@@ -348,6 +378,10 @@ function renderDiagnosis(d) {
   probLog.hidden = !tail.length;
   if (tail.length) probLog.textContent = "bridge.log tail:\n" + tail.slice(-12).join("\n");
   probStop.hidden = !(d && d.busy);
+  /* Any unreachable state gets a reload path — for the sign-in wall it's
+     THE fix (reload lands on the Access login, then back on the app). */
+  probLogin.hidden = !!d;
+  probLogin.textContent = pollWall ? "🔑 Log in again" : "↻ Reload app";
 }
 
 /* ---------- workspaces ---------- */
@@ -414,51 +448,123 @@ function paintComposerState() {
   composerText.classList.toggle("listening", hot);
 }
 
-/* Mic hot + re-mic off: don't fire the text out immediately — stop()
-   still has spoken words buffered that flush into the draft over the
-   next moments. Defer the send until onend so the tail isn't cut off
-   (the message IS what you said, not what was in the box at tap time). */
+/* Mic hot: don't fire the text out immediately — stop() still has
+   spoken words buffered that flush into the draft over the next
+   moments. Defer the send until onend so the tail isn't cut off (the
+   message IS what you said, not what was in the box at tap time).
+   With re-mic on the session ends but stays armed — onend re-arms it,
+   so continuous listening survives the send. */
 let sendAfterFlush = false;
 
-async function send(text) {
+async function send(text, flushed) {
   text = (text || "").trim();
   if (!text) return;
   sendAfterFlush = false; // an explicit send disarms any parked one — no double-fire
-  if (!remicChk.checked && (listening || wantListening)) {
+  if (!flushed && (listening || finishing)) {
     sendAfterFlush = true;
-    stopMic(); // finishing shows while the tail words land
+    /* Seed base with the intended text so the flushing tail lands AFTER
+       it — the draft keeps growing to "text + tail" and the parked send
+       fires the whole thing. (Covers the voice trigger too: its text is
+       draft-minus-trigger, which the box no longer shows.) */
+    if (rec) rec.base = text + " ";
+    if (remicChk.checked) {
+      clearTimeout(startTimer);
+      restartPending = false;
+      if (rec) { finishing = true; try { rec.stop(); } catch (_) {} }
+      paintMicUI();
+    } else {
+      stopMic(); // finishing shows while the tail words land
+    }
     /* onend normally lands within a second or two; if it never does,
        send whatever flushed rather than eating the send. */
     setTimeout(() => {
-      if (sendAfterFlush) { sendAfterFlush = false; send(draft.value); }
+      if (sendAfterFlush) fireFlushedSend();
     }, 5000);
+    beepContext(); // prime inside the tap gesture so the beep isn't blocked
+    xlog("send parked — flushing transcript");
     return;
   }
   /* Send owns the draft from here — park the composer sheet. In the
-     deferred path above it stays open so "Finishing transcript…" is
-     visible while the tail flushes, then this line closes it when the
-     send actually fires. */
+     deferred path above it stays open so "Finishing transcript…" and
+     the completed text are visible through the beep, then this line
+     closes it when the send actually fires. Clearing a live session's
+     base keeps already-sent text from resurrecting into the next
+     draft on the next onresult. */
   composerSheet.hidden = true;
   draft.value = "";
+  if (rec) rec.base = "";
   syncComposer();
   let r;
   try {
-    r = await fetch("api/send", {
+    r = checkWall(await fetch("api/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, chat: chatId }),
-    });
-  } catch (_) {
-    /* Bridge down — don't eat the message: put it back in the draft. */
+      redirect: "manual",
+    }));
+  } catch (e) {
+    /* Bridge down or sign-in wall — don't eat the message: put it back. */
     if (!draft.value) draft.value = text;
-    sysBubble("Send failed — can't reach the bridge.");
-    setStatus(lastStatus);
+    if (e && e.accessWall) {
+      pollWall = true;
+      bridgeDown = true;
+      setStatus(lastStatus);
+      sysBubble("Sign-in expired — the message didn't go through. Tap the red bar.");
+      openProblemSheet();
+    } else {
+      sysBubble("Send failed — can't reach the bridge.");
+      setStatus(lastStatus);
+    }
     return;
   }
   if (!r.ok) return;
   const { job_id } = await r.json();
   pollState();
   pollJob(job_id);
+}
+
+/* The parked send resolves here: the tail words are in the draft, so
+   the beep says "transcript complete" while the finished text is still
+   on the page — then the send switches over a beat later. Reading
+   draft.value at fire time also picks up words spoken during the hold,
+   so everything you said lands in the message. */
+function fireFlushedSend() {
+  sendAfterFlush = false;
+  flushBeep();
+  setTimeout(() => send(draft.value, true), 700);
+}
+
+/* Audible "transcript complete" — a short tone, not a voice reply, so
+   it plays even when speech output is muted. The AudioContext must be
+   created/resumed inside a user gesture (autoplay policy), so send()'s
+   tap path primes it — by the time the flush finishes the ctx is live
+   and the async beep actually sounds. */
+let beepCtx = null;
+function beepContext() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!beepCtx) beepCtx = new AC();
+    if (beepCtx.state === "suspended") beepCtx.resume().catch(() => {});
+    return beepCtx;
+  } catch (_) { return null; }
+}
+function flushBeep() {
+  const ctx = beepContext();
+  if (!ctx) return;
+  try {
+    const t = ctx.currentTime + 0.01;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(880, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.32);
+  } catch (_) {}
 }
 
 async function pollJob(jid) {
@@ -602,7 +708,10 @@ function beginRecognition(SR) {
   rec.lang = "en-US";
   rec.continuous = true;
   rec.interimResults = true;
-  let base = draft.value ? draft.value + " " : "";
+  /* base lives on the recognizer so send() can seed or clear it from
+     outside — a parked send extends it, and a fired send must keep its
+     text from resurrecting into the next draft on the next onresult. */
+  r.base = draft.value ? draft.value + " " : "";
   rec.onstart = () => {
     clearTimeout(startTimer);
     listening = true;
@@ -613,20 +722,20 @@ function beginRecognition(SR) {
   rec.onresult = (e) => {
     let final = "", interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) final += r[0].transcript;
-      else interim += r[0].transcript;
+      const res = e.results[i];
+      if (res.isFinal) final += res[0].transcript;
+      else interim += res[0].transcript;
     }
-    if (interim) draft.value = base + final + interim;
+    if (interim) draft.value = r.base + final + interim;
     if (final) {
-      const whole = (base + final).trim();
+      const whole = (r.base + final).trim();
       const cut = stripTrigger(whole);
       if (cut !== null) {
-        base = "";
+        r.base = "";
         send(cut);
       } else {
-        base = whole + " ";
-        draft.value = base;
+        r.base = whole + " ";
+        draft.value = r.base;
       }
     }
     syncComposer();
@@ -640,8 +749,8 @@ function beginRecognition(SR) {
     if (finishing) setTimeout(() => { finishing = false; paintMicUI(); }, 800);
     else finishing = false;
     /* A send was parked on this flush — the tail words are in the draft
-       now; fire it out complete. */
-    if (sendAfterFlush) { sendAfterFlush = false; send(draft.value); }
+       now; beep + hold a beat, then fire it out complete. */
+    if (sendAfterFlush) fireFlushedSend();
     if (wantListening && !micHold && !document.hidden) {
       restartPending = true;
       setTimeout(() => {
@@ -898,6 +1007,9 @@ probBtn.onclick = () => { menuSheet.hidden = true; openProblemSheet(); };
 probDone.onclick = () => { probSheet.hidden = true; };
 probSheet.onclick = (e) => { if (e.target === probSheet) probSheet.hidden = true; };
 probRecheck.onclick = () => { pollState(); openProblemSheet(); };
+/* Reload is the fix for the sign-in wall (lands on the Access login,
+   which bounces back to the app after login) and a safe retry otherwise. */
+probLogin.onclick = () => location.reload();
 probStop.onclick = async () => {
   await stopSpeakBtn.onclick();
   setTimeout(openProblemSheet, 1200);
