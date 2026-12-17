@@ -162,7 +162,7 @@ async function loadWorkspaces() {
     const w = await (await fetch("api/workspaces")).json();
     wsCatalog = w.workspaces || [];
     currentWs = w.current || "";
-    wsBtn.textContent = currentWs || "Workspace…";
+    wsBtn.textContent = shortWs(currentWs) || "Workspace…";
   } catch (_) { /* offline blip */ }
 }
 
@@ -172,7 +172,7 @@ async function selectWorkspace(path) {
     body: JSON.stringify({ path }),
   });
   currentWs = path;
-  wsBtn.textContent = path;
+  wsBtn.textContent = shortWs(path);
   resetChatView();
   pollState();
 }
@@ -455,7 +455,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v25 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v26 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -709,7 +709,7 @@ chatBtn.onclick = () => {
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v25 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v26 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker
