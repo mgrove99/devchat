@@ -625,10 +625,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------- settings tray (⋮) — text size + chat width steppers,
-   persisted via CSS vars; chat + composer follow the font size,
-   bubbles follow the width % (may exceed 100 — chat scrolls). */
+   persisted via CSS vars; chat + composer follow the font size.
+   Width % widens the chat column itself — past 100% it overflows the
+   right edge and the page scrolls horizontally. */
 let chatFs = Math.min(2, Math.max(0.5, parseFloat(localStorage.getItem("dvb_fontfs")) || 1));
-let chatW = Math.min(160, Math.max(30, parseFloat(localStorage.getItem("dvb_chatw")) || 98));
+let chatW = Math.min(160, Math.max(30, parseFloat(localStorage.getItem("dvb_chatw")) || 100));
 function applyFont() {
   document.documentElement.style.setProperty("--chatfs", chatFs.toFixed(2));
   fontVal.textContent = Math.round(chatFs * 100) + "%";
