@@ -48,7 +48,7 @@ body { display: flex; flex-direction: column; }
 }
 #chatBtn .chat-btn-num { font-size: 12px; line-height: 1.15; }
 /* Text-size button — small a + bigger A glyph */
-.font-btn { font-size: 15px; padding: 4px 7px; }
+.font-btn { font-size: 15px; padding: 4px 7px; margin-left: auto; /* right cluster: ⋮ then model */ }
 .font-btn .f-sm { font-size: 10px; font-weight: 800; }
 .font-btn .f-lg { font-size: 15px; font-weight: 800; }
 #chatBtn .chat-btn-desc {
@@ -70,7 +70,6 @@ body { display: flex; flex-direction: column; }
 .ws-path::before { content: "📁  "; opacity: .55; }
 .ws-path:active { background: var(--panel-2); }
 .model-badge {
-  margin-left: auto; /* keeps it pinned right now that wsBtn left the bar */
   font-size: 11px; color: var(--dim); white-space: nowrap;
   background: var(--panel-2); cursor: pointer;
   border: 1px solid var(--line); border-radius: 20px; padding: 4px 8px;
