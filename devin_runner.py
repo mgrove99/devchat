@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import time
 
@@ -212,6 +213,55 @@ def latest_session_id(cwd):
 def extract_spoken(text):
     m = SPOKEN_RE.search(text or "")
     return m.group(1).strip() if m else ""
+
+
+SESSIONS_DB = os.path.join(
+    os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming"),
+    "devin",
+    "cli",
+    "sessions.db",
+)
+
+
+def session_activity(session_id):
+    """Real progress signal for a running turn: the session's latest
+    tool-call title ("Ran npm test", "Read file") and seconds since it
+    last wrote to the session DB — the difference between working and
+    stuck. None when the session isn't known/derivable."""
+    if not session_id:
+        return None
+    try:
+        db = sqlite3.connect(
+            "file:%s?mode=ro" % SESSIONS_DB.replace("\\", "/"),
+            uri=True,
+            timeout=1,
+        )
+        try:
+            row = db.execute(
+                "select tool_call_json from tool_call_state "
+                "where session_id=? order by rowid desc limit 1",
+                (session_id,),
+            ).fetchone()
+            act = db.execute(
+                "select last_activity_at from sessions where id=?",
+                (session_id,),
+            ).fetchone()
+        finally:
+            db.close()
+    except Exception:
+        return None
+    title = ""
+    if row and row[0]:
+        try:
+            title = (json.loads(row[0]).get("title") or "")[:80]
+        except Exception:
+            title = ""
+    age = None
+    if act and act[0]:
+        ts = act[0]
+        # Writers disagree on units (CLI stores epoch seconds; guard for ms).
+        age = max(0, int(time.time() - (ts / 1000 if ts > 1e11 else ts)))
+    return {"line": title, "age": age}
 
 
 def strip_spoken(text):

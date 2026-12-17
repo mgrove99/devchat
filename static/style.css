@@ -103,6 +103,9 @@ body { display: flex; flex-direction: column; }
   background: var(--panel); border-top: 1px solid var(--line);
 }
 .status-bar .spin { animation: pulse 1.1s ease-in-out infinite; color: var(--accent); }
+/* No session activity for a while — could be deep thinking, could be
+   stuck. Amber flags it without pretending we know which. */
+.status-bar.stale { color: var(--warn); }
 @keyframes pulse { 50% { opacity: .35; } }
 
 .dock {

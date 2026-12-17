@@ -146,12 +146,23 @@ function setStatus(s) {
   if (s.busy && s.pending && s.pending.length) {
     const j = s.pending[0];
     const secs = Math.round(Date.now() / 1000 - j.started);
+    const a = j.activity || {};
+    /* Real progress: the session's latest tool call when known, else its
+       last-activity age — so a quiet stretch reads as alive-vs-stuck, not
+       a pulse that never changes. Amber once it's been quiet >90s. */
+    let tail = "";
+    if (a.line && (a.age == null || a.age <= 90)) tail = " · " + a.line;
+    else if (a.age != null)
+      tail = " · last activity " + (a.age < 60 ? a.age + "s" : Math.round(a.age / 60) + "m") + " ago";
     statusBar.hidden = false;
     statusBar.innerHTML =
-      `<span class="spin">●</span> Devin is ${j.status === "queued" ? "queued" : "working"}… ${secs}s` +
+      `<span class="spin">●</span> ` +
+      esc(`Devin is ${j.status === "queued" ? "queued" : "working"}… ${secs}s${tail}`) +
       (s.pending.length > 1 ? ` (+${s.pending.length - 1} more)` : "");
+    statusBar.classList.toggle("stale", a.age != null && a.age > 90);
   } else {
     statusBar.hidden = true;
+    statusBar.classList.remove("stale");
   }
 }
 
@@ -512,7 +523,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v29 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v30 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -807,7 +818,7 @@ chatBtn.onclick = () => {
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v29 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v30 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker

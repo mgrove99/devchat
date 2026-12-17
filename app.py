@@ -122,11 +122,15 @@ def _busy():
 
 def _pending_jobs():
     with _jobs_lock:
-        return [
-            {"id": j["id"], "status": j["status"], "started": j["started"]}
-            for j in _jobs.values()
-            if j["status"] in ("queued", "running")
-        ]
+        out = []
+        for j in _jobs.values():
+            if j["status"] not in ("queued", "running"):
+                continue
+            row = {"id": j["id"], "status": j["status"], "started": j["started"]}
+            if j["status"] == "running":
+                row["activity"] = runner.session_activity(j.get("session_id"))
+            out.append(row)
+        return out
 
 
 def list_workspaces():
@@ -234,6 +238,7 @@ def api_send(body: SendBody):
             "mode": mode,
             "model": model,
             "chat": chat_id,
+            "session_id": session_id,
         }
     control = turn_control.TurnControl()
     with _controls_lock:
