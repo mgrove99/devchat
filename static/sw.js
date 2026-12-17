@@ -3,7 +3,7 @@
    "../" is the app page, bare names are sibling files in /static/.
    (Prefixing them with "static/" or using "./" 404'd every entry, so
    addAll failed and no worker ever activated — nothing was installable.) */
-const CACHE = "dvb-v41";
+const CACHE = "dvb-v42";
 const SHELL = ["../", "index.html", "style.css", "app.js", "pull-refresh.js", "manifest.webmanifest?v=2"];
 
 self.addEventListener("install", (e) => {

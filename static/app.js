@@ -11,8 +11,9 @@ const pickFilter = $("pickFilter");
 const composerSheet = $("composerSheet"), composerText = $("composerText");
 const composerState = $("composerState"), composerDone = $("composerDone");
 const composerMic = $("composerMic"), composerSend = $("composerSend");
-const fontBtn = $("fontBtn"), fontSheet = $("fontSheet"), fontVal = $("fontVal");
-const fontDown = $("fontDown"), fontUp = $("fontUp"), fontDone = $("fontDone");
+const menuBtn = $("menuBtn"), menuSheet = $("menuSheet"), menuDone = $("menuDone");
+const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
+const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn"), remicChk = $("remicChk");
 
@@ -620,23 +621,33 @@ pickList.addEventListener("click", (e) => {
   if (ed) { e.stopPropagation(); editChatTitle(ed); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { pickSheet.hidden = true; fontSheet.hidden = true; closeComposer(); }
+  if (e.key === "Escape") { pickSheet.hidden = true; menuSheet.hidden = true; closeComposer(); }
 });
 
-/* ---------- text size (aA) — −/+ steps, persisted; chat + composer
-   follow it via the --chatfs CSS var. */
+/* ---------- settings tray (⋮) — text size + chat width steppers,
+   persisted via CSS vars; chat + composer follow the font size,
+   bubbles follow the width % (may exceed 100 — chat scrolls). */
 let chatFs = Math.min(2, Math.max(0.5, parseFloat(localStorage.getItem("dvb_fontfs")) || 1));
+let chatW = Math.min(160, Math.max(30, parseFloat(localStorage.getItem("dvb_chatw")) || 98));
 function applyFont() {
   document.documentElement.style.setProperty("--chatfs", chatFs.toFixed(2));
   fontVal.textContent = Math.round(chatFs * 100) + "%";
   localStorage.setItem("dvb_fontfs", chatFs.toFixed(2));
 }
-fontBtn.onclick = () => { fontSheet.hidden = false; };
+function applyWidth() {
+  document.documentElement.style.setProperty("--chatw", chatW + "%");
+  wVal.textContent = chatW + "%";
+  localStorage.setItem("dvb_chatw", chatW);
+}
+menuBtn.onclick = () => { menuSheet.hidden = false; };
 fontDown.onclick = () => { chatFs = Math.max(0.5, chatFs - 0.05); applyFont(); };
 fontUp.onclick = () => { chatFs = Math.min(2, chatFs + 0.05); applyFont(); };
-fontDone.onclick = () => { fontSheet.hidden = true; };
-fontSheet.onclick = (e) => { if (e.target === fontSheet) fontSheet.hidden = true; };
+wDown.onclick = () => { chatW = Math.max(30, chatW - 2); applyWidth(); };
+wUp.onclick = () => { chatW = Math.min(160, chatW + 2); applyWidth(); };
+menuDone.onclick = () => { menuSheet.hidden = true; };
+menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.hidden = true; };
 applyFont();
+applyWidth();
 
 function pickRow(nameHtml, descText, chipHtml) {
   return (
