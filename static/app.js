@@ -11,6 +11,8 @@ const pickFilter = $("pickFilter");
 const composerSheet = $("composerSheet"), composerText = $("composerText");
 const composerState = $("composerState"), composerDone = $("composerDone");
 const composerMic = $("composerMic"), composerSend = $("composerSend");
+const fontBtn = $("fontBtn"), fontSheet = $("fontSheet"), fontVal = $("fontVal");
+const fontDown = $("fontDown"), fontUp = $("fontUp"), fontDone = $("fontDone");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn"), remicChk = $("remicChk");
 
@@ -526,7 +528,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v30 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v33 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -618,8 +620,23 @@ pickList.addEventListener("click", (e) => {
   if (ed) { e.stopPropagation(); editChatTitle(ed); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { pickSheet.hidden = true; closeComposer(); }
+  if (e.key === "Escape") { pickSheet.hidden = true; fontSheet.hidden = true; closeComposer(); }
 });
+
+/* ---------- text size (aA) — −/+ steps, persisted; chat + composer
+   follow it via the --chatfs CSS var. */
+let chatFs = Math.min(1.6, Math.max(0.8, parseFloat(localStorage.getItem("dvb_fontfs")) || 1));
+function applyFont() {
+  document.documentElement.style.setProperty("--chatfs", chatFs.toFixed(2));
+  fontVal.textContent = Math.round(chatFs * 100) + "%";
+  localStorage.setItem("dvb_fontfs", chatFs.toFixed(2));
+}
+fontBtn.onclick = () => { fontSheet.hidden = false; };
+fontDown.onclick = () => { chatFs = Math.max(0.8, chatFs - 0.05); applyFont(); };
+fontUp.onclick = () => { chatFs = Math.min(1.6, chatFs + 0.05); applyFont(); };
+fontDone.onclick = () => { fontSheet.hidden = true; };
+fontSheet.onclick = (e) => { if (e.target === fontSheet) fontSheet.hidden = true; };
+applyFont();
 
 function pickRow(nameHtml, descText, chipHtml) {
   return (
@@ -875,7 +892,7 @@ chatBtn.onclick = () => {
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v30 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v33 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=2" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png" />
-  <link rel="stylesheet" href="static/style.css?v=23" />
+  <link rel="stylesheet" href="static/style.css?v=24" />
   <title>Devin Voice Bridge</title>
 </head>
 <body>
@@ -17,6 +17,7 @@
     <button id="modeBtn" class="mode-btn bypass" type="button">BYPASS</button>
     <button id="newBtn" class="icon-btn new-btn" type="button" title="New agent — clears session">↺</button>
     <button id="chatBtn" class="icon-btn" type="button" title="Switch chat">💬1</button>
+    <button id="fontBtn" class="icon-btn font-btn" type="button" title="Text size"><span class="f-sm">a</span><span class="f-lg">A</span></button>
     <button id="modelBadge" class="model-badge" type="button" title="Model">…</button>
   </header>
 
@@ -66,6 +67,19 @@
     </div>
   </div>
 
+  <div id="fontSheet" class="sheet-veil" hidden>
+    <div class="sheet font-sheet" role="dialog" aria-label="Text size">
+      <div class="sheet-title">Text size</div>
+      <div class="font-row">
+        <button id="fontDown" class="mini-btn font-step" type="button">−</button>
+        <span id="fontVal" class="font-val">100%</span>
+        <button id="fontUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <div class="font-hint">Chat + transcript box</div>
+      <button id="fontDone" class="mini-btn font-done" type="button">Done</button>
+    </div>
+  </div>
+
   <div id="pickSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="Choose">
       <div id="pickTitle" class="sheet-title"></div>
@@ -74,7 +88,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=32"></script>
+  <script src="static/app.js?v=33"></script>
   <script src="static/pull-refresh.js?v=12"></script>
 </body>
 </html>
