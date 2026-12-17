@@ -228,7 +228,10 @@ function paintComposerState() {
   composerState.innerHTML = finishing
     ? '<span class="spin">●</span> Finishing transcript…'
     : hot ? "Listening…" : "Transcript";
-  composerMic.textContent = (listening || wantListening) ? "■ Stop mic" : "🎙 Start mic";
+  composerMic.classList.toggle("finishing", finishing);
+  composerMic.textContent = finishing
+    ? "Finishing…"
+    : (listening || wantListening) ? "■ Stop mic" : "🎙 Start mic";
   composerText.classList.toggle("listening", hot);
 }
 

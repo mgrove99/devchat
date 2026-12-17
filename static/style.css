@@ -151,6 +151,14 @@ body { display: flex; flex-direction: column; }
   border-radius: 8px; font-size: 11px; padding: 4px 4px; font-weight: 600;
 }
 .mini-btn:active { background: var(--line); }
+/* Composer mic flushing its last words — same amber cue as the dock mic. */
+.mini-btn.finishing { background: var(--warn); color: #1a1205; border-color: var(--warn); }
+.mini-btn.finishing::after {
+  content: ""; display: inline-block; width: 11px; height: 11px;
+  margin-left: 5px; vertical-align: -1px;
+  border: 2px solid rgba(0, 0, 0, .3); border-top-color: #1a1205;
+  border-radius: 50%; animation: spin .8s linear infinite;
+}
 .remic {
   grid-column: 1 / -1; display: flex; align-items: center; gap: 4px;
   font-size: 10px; color: var(--dim); justify-content: center;
