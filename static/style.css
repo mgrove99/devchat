@@ -182,6 +182,17 @@ body { display: flex; flex-direction: column; }
   box-shadow: inset 3px 0 0 var(--warn);
 }
 .status-bar.stale .spin { color: var(--warn); text-shadow: 0 0 10px var(--warn); }
+/* Tappable — opens the "What's happening" diagnosis sheet. */
+.status-bar { cursor: pointer; }
+/* Red grades: bridge unreachable (.down) or no progress signal >5m (.stuck). */
+.status-bar.down, .status-bar.stuck {
+  color: var(--bad);
+  background: rgba(255, 107, 107, .30); border-top-color: var(--bad);
+  box-shadow: inset 3px 0 0 var(--bad);
+}
+.status-bar.down .spin, .status-bar.stuck .spin {
+  color: var(--bad); text-shadow: 0 0 10px var(--bad);
+}
 @keyframes pulse { 50% { opacity: .35; } }
 
 .dock {
@@ -377,6 +388,7 @@ body { display: flex; flex-direction: column; }
 .menu-ico .f-lg { font-size: 15px; }
 .menu-lab { flex: 1; font-size: 13.5px; color: var(--txt); }
 .font-step { width: 44px; height: 38px; font-size: 19px; padding: 0; }
+.prob-open { width: auto; padding: 0 14px; font-size: 12px; }
 .menu-val { min-width: 44px; text-align: center; font-weight: 800; font-size: 14px; }
 .font-done { width: 100%; padding: 9px; font-size: 13px; }
 
@@ -409,3 +421,32 @@ body { display: flex; flex-direction: column; }
 .ptr-ico { display: inline-block; }
 .ptr-ico.ptr-spin { animation: ptrspin .8s linear infinite; }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
+
+/* ---------- "What's happening" diagnosis sheet ---------- */
+/* One row per observed fact: colored state dot + headline + plain-English
+   detail. better-than-nothing feedback for stuck-looking states. */
+.prob-row {
+  display: flex; gap: 10px; align-items: flex-start;
+  background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+}
+.prob-ico {
+  flex: none; width: 20px; height: 20px; margin-top: 1px;
+  line-height: 19px; text-align: center; border-radius: 50%;
+  font-weight: 800; font-size: 12px;
+  color: var(--dim); border: 1px solid var(--line);
+}
+.prob-row.good .prob-ico { color: var(--good); border-color: var(--good); }
+.prob-row.warn .prob-ico { color: var(--warn); border-color: var(--warn); }
+.prob-row.bad .prob-ico { color: var(--bad); border-color: var(--bad); }
+.prob-txt { flex: 1; min-width: 0; }
+.prob-txt b { display: block; font-size: 13.5px; }
+.prob-det { display: block; font-size: 12px; color: var(--dim); line-height: 1.4; margin-top: 2px; }
+.prob-log {
+  background: #0a0e15; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin: 4px 0 10px;
+  font-size: 11px; line-height: 1.45; color: var(--dim);
+  white-space: pre-wrap; word-break: break-all; max-height: 150px; overflow-y: auto;
+}
+.prob-btns { display: flex; gap: 8px; }
+.prob-btns .mini-btn { flex: 1; padding: 10px; font-size: 12.5px; }

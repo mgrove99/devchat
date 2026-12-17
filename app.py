@@ -7,6 +7,7 @@ follow-up while Devin is still working.
 
 import os
 import queue
+import shutil
 import sys
 import threading
 import time
@@ -59,6 +60,7 @@ _controls = {}      # id -> TurnControl for the queued/running devin process
 _controls_lock = threading.Lock()
 _queue = queue.Queue()
 _worker_started = False
+_started = time.time()
 
 
 def _set_job(jid, **kw):
@@ -191,6 +193,49 @@ class LogBody(BaseModel):
 @app.get("/api/health")
 def api_health():
     return {"ok": True, "busy": _busy()}
+
+
+def _log_tail(max_lines=25):
+    """Last lines of bridge.log — the phone's only window into bridge-side
+    errors (tracebacks, runner failures) for the diagnose sheet."""
+    path = os.path.join(_HERE, "bridge.log")
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 65536))
+            tail = f.read().decode("utf-8", errors="replace")
+        return [l for l in tail.splitlines() if l.strip()][-max_lines:]
+    except Exception:
+        return []
+
+
+@app.get("/api/diagnose")
+def api_diagnose():
+    """What the bridge sees right now, structured for the phone's
+    'What's happening' sheet — explain a stuck-looking state instead of
+    leaving the UI silent."""
+    exe = runner.find_devin()
+    ws = store.get("workspace") or ""
+    jobs = _pending_jobs()
+    # A fresh chat's turn has no session_id until the first reply lands,
+    # so its activity row is blind. The newest write anywhere in the CLI
+    # DB still proves whether Devin itself is alive.
+    latest = None
+    if any(j["status"] == "running" and not j.get("activity") for j in jobs):
+        latest = runner.latest_activity()
+    return {
+        "ok": True,
+        "uptime": int(time.time() - _started),
+        "busy": _busy(),
+        "pending": jobs,
+        "latest_cli_activity": latest,
+        "devin_exe": exe,
+        "devin_exe_exists": os.path.exists(exe) or bool(shutil.which(exe)),
+        "workspace": ws,
+        "workspace_exists": os.path.isdir(ws) if ws else False,
+        "sessions_db_exists": os.path.exists(runner.SESSIONS_DB),
+        "log_tail": _log_tail(),
+    }
 
 
 @app.post("/api/shutdown")

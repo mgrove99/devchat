@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "62";
+const APP_VERSION = "63";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -17,6 +17,9 @@ const composerSheet = $("composerSheet"), composerText = $("composerText");
 const composerState = $("composerState"), composerDone = $("composerDone");
 const composerMic = $("composerMic"), composerSend = $("composerSend");
 const menuBtn = $("menuBtn"), menuSheet = $("menuSheet"), menuDone = $("menuDone");
+const probBtn = $("probBtn"), probSheet = $("probSheet"), probList = $("probList");
+const probLog = $("probLog"), probRecheck = $("probRecheck");
+const probStop = $("probStop"), probDone = $("probDone");
 const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
@@ -34,6 +37,18 @@ let rec = null;
    the phone "unmuted itself" whenever the page got reloaded. */
 let voiceOn = localStorage.getItem("dvb_voice") === "on";
 let lastStatus = {};
+
+/* Bridge reachability: pollState failures used to be swallowed as "offline
+   blips" — so a dead bridge looked exactly like an idle one. Consecutive
+   failures trip bridgeDown: the status bar goes red, a transcript bubble
+   explains it, and the problem sheet opens once per outage. */
+let pollFails = 0;
+let bridgeDown = false;
+let downNotified = false;
+
+function fmtAge(secs) {
+  return secs < 60 ? secs + "s" : Math.round(secs / 60) + "m";
+}
 
 /* Chats: ?chat=c2 pins this window to a chat (two-window mode); otherwise
    the window follows the server's active chat. */
@@ -134,6 +149,12 @@ async function pollState() {
   try {
     const url = "api/state" + (reqChat ? "?chat=" + encodeURIComponent(reqChat) : "");
     const s = await (await fetch(url)).json();
+    if (bridgeDown) {
+      bridgeDown = false;
+      downNotified = false;
+      sysBubble("Bridge is back — reconnected.");
+    }
+    pollFails = 0;
     if (reqChat !== chatId) return; // switched mid-flight — drop stale state
     hideSwitching();
     lastStatus = s;
@@ -159,7 +180,23 @@ async function pollState() {
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
     if (s.last_spoken) lastSpoken = s.last_spoken;
-  } catch (_) { /* offline blip */ }
+  } catch (e) {
+    pollFails++;
+    if (pollFails === 2 || pollFails % 20 === 0)
+      xlog("pollState fail #" + pollFails + ": " + e);
+    if (pollFails >= 2 && !bridgeDown) {
+      bridgeDown = true;
+      setStatus(lastStatus);
+      sysBubble("Can't reach the bridge — taps won't go through until it's back. Tap the red bar for details.");
+      /* Some feedback is better than none: open the problem sheet once per
+         outage, unless another sheet has the user's attention. */
+      if (!downNotified && pickSheet.hidden && menuSheet.hidden &&
+          composerSheet.hidden && switchVeil.hidden) {
+        downNotified = true;
+        openProblemSheet();
+      }
+    }
+  }
 }
 
 /* A setStatusText note holds for a few seconds so one-off messages (mic
@@ -177,6 +214,16 @@ function setStatus(s) {
     if (wasBottom && statusBar.hidden !== prevHidden)
       chat.scrollTop = chat.scrollHeight;
   };
+  if (bridgeDown) {
+    statusBar.hidden = false;
+    statusBar.innerHTML =
+      `<span class="spin">●</span> ` + esc("Can't reach the bridge — tap for details");
+    statusBar.classList.add("down");
+    statusBar.classList.remove("stale", "stuck");
+    repin();
+    return;
+  }
+  statusBar.classList.remove("down");
   if (statusNote && Date.now() < statusNote.until) {
     statusBar.hidden = false;
     statusBar.textContent = statusNote.text;
@@ -190,22 +237,117 @@ function setStatus(s) {
     const a = j.activity || {};
     /* Real progress: the session's latest tool call when known, else its
        last-activity age — so a quiet stretch reads as alive-vs-stuck, not
-       a pulse that never changes. Amber once it's been quiet >90s. */
-    let tail = "";
+       a pulse that never changes. Amber once it's been quiet >90s, red
+       past 5m. A fresh chat's turn has no session row yet (a.age null),
+       so its own elapsed time is the quiet signal — a stuck STARTUP used
+       to sit at "working… Ns" forever with no color change. */
+    const quiet = a.age != null ? a.age : secs;
+    let tail;
     if (a.line && (a.age == null || a.age <= 90)) tail = " · " + a.line;
-    else if (a.age != null)
-      tail = " · last activity " + (a.age < 60 ? a.age + "s" : Math.round(a.age / 60) + "m") + " ago";
+    else if (a.age != null) tail = " · last activity " + fmtAge(a.age) + " ago";
+    else tail = " · no progress signal yet";
     statusBar.hidden = false;
     statusBar.innerHTML =
       `<span class="spin">●</span> ` +
       esc(`Devin is ${j.status === "queued" ? "queued" : "working"}… ${secs}s${tail}`) +
-      (s.pending.length > 1 ? ` (+${s.pending.length - 1} more)` : "");
-    statusBar.classList.toggle("stale", a.age != null && a.age > 90);
+      (s.pending.length > 1 ? ` (+${s.pending.length - 1} more)` : "") +
+      esc(" · tap for details");
+    statusBar.classList.toggle("stale", quiet > 90 && quiet <= 300);
+    statusBar.classList.toggle("stuck", quiet > 300);
   } else {
     statusBar.hidden = true;
-    statusBar.classList.remove("stale");
+    statusBar.classList.remove("stale", "stuck");
   }
   repin();
+}
+
+/* ---------- "What's happening" diagnosis sheet ----------
+   Tapping the status bar (or Settings → What's happening) opens a sheet
+   listing what the app currently sees: reachability, per-job liveness,
+   missing pieces, and the bridge.log tail. */
+async function openProblemSheet() {
+  probSheet.hidden = false;
+  probList.innerHTML =
+    `<div class="prob-row"><span class="prob-ico">●</span>` +
+    `<span class="prob-txt"><b>Checking…</b></span></div>`;
+  probLog.hidden = true;
+  let d = null;
+  try { d = await (await fetch("api/diagnose")).json(); }
+  catch (_) { /* bridge down — diagnose from local state */ }
+  renderDiagnosis(d);
+}
+
+function diagnosisRows(d) {
+  const rows = [];
+  const row = (cls, ico, head, det) => rows.push({ cls, ico, head, det });
+  if (!d) {
+    row("bad", "✕", "Can't reach the bridge",
+      `api/state has failed ${pollFails}× in a row. Check: start-bridge ` +
+      `running on the PC? Phone on the same network or tunnel up?`);
+    return rows;
+  }
+  if (!d.devin_exe_exists)
+    row("bad", "✕", "devin.exe not found", d.devin_exe);
+  if (d.workspace && !d.workspace_exists)
+    row("bad", "✕", "Workspace folder is missing", d.workspace);
+  if (!d.sessions_db_exists)
+    row("warn", "!", "No CLI session database",
+      "Progress tracking can't see inside Devin — the 'last activity' signal stays blind.");
+  const jobs = d.pending || [];
+  for (const j of jobs) {
+    const secs = Math.max(0, Math.round(Date.now() / 1000 - j.started));
+    const a = j.activity;
+    const who = j.chat ? " on " + j.chat : "";
+    if (j.status === "queued") {
+      row("", "…", `Queued${who} — waiting ${fmtAge(secs)}`,
+        "Another turn is still running ahead of it.");
+    } else if (a && a.age != null) {
+      if (a.age <= 90)
+        row("good", "✓", `Working${who} — ${fmtAge(secs)} in`,
+          "Last activity " + fmtAge(a.age) + " ago" +
+          (a.line ? ": " + a.line : "."));
+      else if (a.age <= 300)
+        row("warn", "!", `Quiet${who} — ${fmtAge(a.age)} since last activity`,
+          (a.line ? "Last seen: " + a.line + ". " : "") +
+          "Could be deep thinking — or stalled. If it stays quiet, Stop and resend.");
+      else
+        row("bad", "✕", `Looks stuck${who} — no activity for ${fmtAge(a.age)}`,
+          (a.line ? "Last seen: " + a.line + ". " : "") +
+          "Headless turns can stall on a question they can't answer. " +
+          "Stop and resend, or open the session in Devin Desktop.");
+    } else if (secs < 60) {
+      row("", "…", `Starting up${who} — ${fmtAge(secs)}`,
+        "Devin CLI is spinning up; no session recorded yet.");
+    } else {
+      row("warn", "!", `No progress signal${who} — running ${fmtAge(secs)}`,
+        "This turn never registered a session. If it's been minutes, " +
+        "Stop and resend — the CLI may be stuck starting up.");
+    }
+  }
+  const hb = d.latest_cli_activity;
+  if (hb && hb.age != null)
+    row(hb.age <= 90 ? "good" : "", "i", "CLI heartbeat (any chat)",
+      "Newest session write " + fmtAge(hb.age) + " ago.");
+  if (!jobs.length)
+    row("good", "✓", "All quiet — no problems seen",
+      "Bridge healthy" + (d.uptime != null ? " (up " + fmtAge(d.uptime) + ")" : "") +
+      ", nothing running.");
+  return rows;
+}
+
+function renderDiagnosis(d) {
+  probList.innerHTML = diagnosisRows(d).map((r) =>
+    `<div class="prob-row ${r.cls}"><span class="prob-ico">${r.ico}</span>` +
+    `<span class="prob-txt"><b>${esc(r.head)}</b>` +
+    (r.det ? `<span class="prob-det">${esc(r.det)}</span>` : "") +
+    `</span></div>`
+  ).join("");
+  /* client: lines are the phone's own chatter — hide them so real bridge
+     errors aren't buried. */
+  const tail = d ? (d.log_tail || []).filter((l) => !/^client:/.test(l)) : [];
+  probLog.hidden = !tail.length;
+  if (tail.length) probLog.textContent = "bridge.log tail:\n" + tail.slice(-12).join("\n");
+  probStop.hidden = !(d && d.busy);
 }
 
 /* ---------- workspaces ---------- */
@@ -299,11 +441,20 @@ async function send(text) {
   composerSheet.hidden = true;
   draft.value = "";
   syncComposer();
-  const r = await fetch("api/send", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, chat: chatId }),
-  });
+  let r;
+  try {
+    r = await fetch("api/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, chat: chatId }),
+    });
+  } catch (_) {
+    /* Bridge down — don't eat the message: put it back in the draft. */
+    if (!draft.value) draft.value = text;
+    sysBubble("Send failed — can't reach the bridge.");
+    setStatus(lastStatus);
+    return;
+  }
   if (!r.ok) return;
   const { job_id } = await r.json();
   pollState();
@@ -733,8 +884,24 @@ pickList.addEventListener("click", (e) => {
   if (ed) { e.stopPropagation(); editChatTitle(ed); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { pickSheet.hidden = true; menuSheet.hidden = true; closeComposer(); }
+  if (e.key === "Escape") {
+    pickSheet.hidden = true; menuSheet.hidden = true;
+    probSheet.hidden = true; closeComposer();
+  }
 });
+
+/* ---------- "What's happening" sheet — tap the status bar anytime it
+   shows, or open it from Settings. Re-check re-polls; Stop reuses the
+   same panic path as the dock ■ button. */
+statusBar.onclick = () => openProblemSheet();
+probBtn.onclick = () => { menuSheet.hidden = true; openProblemSheet(); };
+probDone.onclick = () => { probSheet.hidden = true; };
+probSheet.onclick = (e) => { if (e.target === probSheet) probSheet.hidden = true; };
+probRecheck.onclick = () => { pollState(); openProblemSheet(); };
+probStop.onclick = async () => {
+  await stopSpeakBtn.onclick();
+  setTimeout(openProblemSheet, 1200);
+};
 
 /* ---------- settings tray (⋮) — text size + chat width steppers,
    persisted via CSS vars; chat + composer follow the font size.

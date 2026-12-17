@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=3" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png" />
-  <link rel="stylesheet" href="static/style.css?v=48" />
+  <link rel="stylesheet" href="static/style.css?v=49" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -94,6 +94,11 @@
         <span id="wVal" class="menu-val">100%</span>
         <button id="wUp" class="mini-btn font-step" type="button">+</button>
       </div>
+      <div class="menu-item">
+        <span class="menu-ico">🩺</span>
+        <span class="menu-lab">What's happening</span>
+        <button id="probBtn" class="mini-btn font-step prob-open" type="button">Open</button>
+      </div>
       <div class="about-box">
         <img class="about-logo" src="static/icon-192.png" alt="DevChat logo" />
         <div class="about-txt">
@@ -106,6 +111,19 @@
     </div>
   </div>
 
+  <div id="probSheet" class="sheet-veil" hidden>
+    <div class="sheet" role="dialog" aria-label="What's happening">
+      <div class="sheet-title">What's happening</div>
+      <div id="probList"></div>
+      <pre id="probLog" class="prob-log" hidden></pre>
+      <div class="prob-btns">
+        <button id="probRecheck" class="mini-btn" type="button">↻ Re-check</button>
+        <button id="probStop" class="mini-btn" type="button" hidden>■ Stop Devin</button>
+        <button id="probDone" class="mini-btn" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
   <div id="pickSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="Choose">
       <div id="pickTitle" class="sheet-title"></div>
@@ -114,7 +132,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=62"></script>
+  <script src="static/app.js?v=63"></script>
   <script src="static/pull-refresh.js?v=18"></script>
 </body>
 </html>

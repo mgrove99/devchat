@@ -264,5 +264,31 @@ def session_activity(session_id):
     return {"line": title, "age": age}
 
 
+def latest_activity():
+    """Newest write anywhere in the CLI sessions DB, regardless of which
+    session wrote it — a liveness signal for turns that aren't linked to
+    a session row yet (new chats have no session_id until the first reply
+    lands, so per-job activity is blind for them)."""
+    try:
+        db = sqlite3.connect(
+            "file:%s?mode=ro" % SESSIONS_DB.replace("\\", "/"),
+            uri=True,
+            timeout=1,
+        )
+        try:
+            act = db.execute(
+                "select last_activity_at from sessions "
+                "order by last_activity_at desc limit 1"
+            ).fetchone()
+        finally:
+            db.close()
+    except Exception:
+        return None
+    if not act or not act[0]:
+        return None
+    ts = act[0]
+    return {"age": max(0, int(time.time() - (ts / 1000 if ts > 1e11 else ts)))}
+
+
 def strip_spoken(text):
     return SPOKEN_RE.sub("", text or "").strip()
