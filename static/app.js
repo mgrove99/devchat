@@ -643,8 +643,8 @@ function applyWidth() {
 menuBtn.onclick = () => { menuSheet.hidden = false; };
 fontDown.onclick = () => { chatFs = Math.max(0.5, chatFs - 0.05); applyFont(); };
 fontUp.onclick = () => { chatFs = Math.min(2, chatFs + 0.05); applyFont(); };
-wDown.onclick = () => { chatW = Math.max(30, chatW - 2); applyWidth(); };
-wUp.onclick = () => { chatW = Math.min(160, chatW + 2); applyWidth(); };
+wDown.onclick = () => { chatW = Math.max(30, chatW - 1); applyWidth(); };
+wUp.onclick = () => { chatW = Math.min(160, chatW + 1); applyWidth(); };
 menuDone.onclick = () => { menuSheet.hidden = true; };
 menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.hidden = true; };
 applyFont();
