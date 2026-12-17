@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "65";
+const APP_VERSION = "66";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -51,13 +51,25 @@ let downNotified = false;
    NOT to follow redirects exposes the bounce as an "opaqueredirect"
    response, so we can name the real problem: sign-in expired. */
 let pollWall = false;
+/* The origin behind the tunnel is the SITE PORTAL (:8787) which proxies
+   /devin/* to the bridge — so every portal restart looks like a bridge
+   outage on the phone. When Cloudflare can't reach the origin it answers
+   an HTTP error page — a RESOLVED response with a 5xx status — which is
+   a different problem than "no answer at all". Remember which we got. */
+let pollErrStatus = 0;
 
-/* Throws a marker error when the response is a redirect wall instead of
-   API data — call right after every fetch with redirect:"manual". */
+/* Throws a marker error when the response is a redirect wall or an HTTP
+   error instead of API data — call right after every fetch with
+   redirect:"manual". */
 function checkWall(resp) {
   if (resp.type === "opaqueredirect" || (resp.status >= 300 && resp.status < 400)) {
     const e = new Error("redirected to sign-in (status " + resp.status + ")");
     e.accessWall = true;
+    throw e;
+  }
+  if (!resp.ok) {
+    const e = new Error("HTTP " + resp.status);
+    e.httpStatus = resp.status;
     throw e;
   }
   return resp;
@@ -167,6 +179,7 @@ async function pollState() {
     const url = "api/state" + (reqChat ? "?chat=" + encodeURIComponent(reqChat) : "");
     const s = await checkWall(await fetch(url, { redirect: "manual" })).json();
     pollWall = false;
+    pollErrStatus = 0;
     if (bridgeDown) {
       bridgeDown = false;
       downNotified = false;
@@ -200,6 +213,7 @@ async function pollState() {
     if (s.last_spoken) lastSpoken = s.last_spoken;
   } catch (e) {
     pollWall = !!e.accessWall;
+    pollErrStatus = e.httpStatus || 0;
     pollFails++;
     if (pollFails === 2 || pollFails % 20 === 0)
       xlog("pollState fail #" + pollFails + (pollWall ? " [sign-in wall]" : "") + ": " + e);
@@ -237,7 +251,9 @@ function setStatus(s) {
     statusBar.hidden = false;
     statusBar.innerHTML =
       `<span class="spin">●</span> ` +
-      esc(pollWall ? "Sign-in expired — tap for details" : "Can't reach the bridge — tap for details");
+      esc(pollWall ? "Sign-in expired — tap for details"
+        : pollErrStatus ? "Portal answered HTTP " + pollErrStatus + " — tap for details"
+        : "Can't reach the bridge — tap for details");
     statusBar.classList.add("down");
     statusBar.classList.remove("stale", "stuck");
     repin();
@@ -296,6 +312,7 @@ async function openProblemSheet() {
     d = await checkWall(await fetch("api/diagnose", { redirect: "manual" })).json();
   } catch (e) {
     if (e && e.accessWall) pollWall = true;
+    if (e && e.httpStatus) pollErrStatus = e.httpStatus;
     /* bridge down or walled — diagnose from local state */
   }
   renderDiagnosis(d);
@@ -310,10 +327,17 @@ function diagnosisRows(d) {
         "Requests are bouncing to the Access login page instead of reaching " +
         "the bridge — that's why nothing responds. Tap 'Log in again', do " +
         "the Cloudflare sign-in, and the app reloads connected.");
+    else if (pollErrStatus)
+      row("warn", "!", `Portal answered HTTP ${pollErrStatus}`,
+        "Cloudflare reached the PC but the SITE portal didn't answer — " +
+        "almost always the portal mid-restart for a deploy. DevChat rides " +
+        "through the portal, so it goes quiet for those few seconds too. " +
+        "If this persists, restart the portal on the PC.");
     else
-      row("bad", "✕", "Can't reach the bridge",
-        `api/state has failed ${pollFails}× in a row. Check: start-bridge ` +
-        `running on the PC? Cloudflare tunnel up? Phone on the same network?`);
+      row("bad", "✕", "No response at all",
+        `api/state has failed ${pollFails}× in a row with no HTTP answer. ` +
+        `Check: phone on a working network? Cloudflare tunnel up? ` +
+        `start-bridge running on the PC?`);
     return rows;
   }
   if (!d.devin_exe_exists)
@@ -512,7 +536,10 @@ async function send(text, flushed) {
       sysBubble("Sign-in expired — the message didn't go through. Tap the red bar.");
       openProblemSheet();
     } else {
-      sysBubble("Send failed — can't reach the bridge.");
+      if (e && e.httpStatus) pollErrStatus = e.httpStatus;
+      sysBubble("Send failed — " +
+        (e && e.httpStatus ? "portal answered HTTP " + e.httpStatus + "."
+                           : "can't reach the bridge."));
       setStatus(lastStatus);
     }
     return;
