@@ -76,9 +76,16 @@ function renderMsg(m) {
 }
 
 async function pollState() {
+  /* Tag the poll with the chat it was issued for: the 3s interval tick can
+     be in-flight for the OLD chat when the user switches — without this
+     guard that stale response lands after the switch, resets chatId, and
+     snaps the view back (the flash-then-flip-back bug). */
+  const reqChat = chatId;
   try {
-    const url = "api/state" + (chatId ? "?chat=" + encodeURIComponent(chatId) : "");
+    const url = "api/state" + (reqChat ? "?chat=" + encodeURIComponent(reqChat) : "");
     const s = await (await fetch(url)).json();
+    if (reqChat !== chatId) return; // switched mid-flight — drop stale state
+    hideSwitching();
     lastStatus = s;
     chatId = s.chat || chatId;
     chatTitle = s.chat_title || "";
@@ -420,7 +427,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v21 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v22 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -604,6 +611,25 @@ function setChatBtn() {
   chatBtn.title = "Switch chat — " + (chatTitle || "…");
 }
 
+/* Interstitial while a chat switch loads — replaces the old blank flash
+   that made taps look ignored. Cleared by the first non-stale pollState,
+   or by a safety timeout so a dead bridge can't trap the view. */
+const switchVeil = $("switchVeil"), switchLabel = $("switchLabel");
+let switchTimer = null;
+
+function showSwitching(label) {
+  switchLabel.textContent = "Switching to " + label + "…";
+  switchVeil.hidden = false;
+  clearTimeout(switchTimer);
+  switchTimer = setTimeout(hideSwitching, 8000);
+}
+
+function hideSwitching() {
+  clearTimeout(switchTimer);
+  switchTimer = null;
+  switchVeil.hidden = true;
+}
+
 async function switchChat(c) {
   xlog("chat pick: " + c.key);
   if (c.key === "__new") {
@@ -628,6 +654,7 @@ async function switchChat(c) {
   seenIds.clear();
   chat.innerHTML = "";
   setChatBtn();
+  showSwitching(chatTitle || chatId);
   setStatusText("On " + (chatTitle || chatId) + ".", 5);
   pollState();
 }
@@ -646,7 +673,7 @@ chatBtn.onclick = () => {
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v21 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v22 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker

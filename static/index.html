@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=2" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png" />
-  <link rel="stylesheet" href="static/style.css?v=12" />
+  <link rel="stylesheet" href="static/style.css?v=13" />
   <title>Devin Voice Bridge</title>
 </head>
 <body>
@@ -46,6 +46,13 @@
     </div>
   </footer>
 
+  <div id="switchVeil" class="switch-veil" hidden>
+    <div class="switch-card">
+      <span class="spin">●</span>
+      <span id="switchLabel">Switching…</span>
+    </div>
+  </div>
+
   <div id="pickSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="Choose">
       <div id="pickTitle" class="sheet-title"></div>
@@ -54,7 +61,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=21"></script>
+  <script src="static/app.js?v=22"></script>
   <script src="static/pull-refresh.js?v=12"></script>
 </body>
 </html>
