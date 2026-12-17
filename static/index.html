@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=2" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png" />
-  <link rel="stylesheet" href="static/style.css?v=18" />
+  <link rel="stylesheet" href="static/style.css?v=19" />
   <title>Devin Voice Bridge</title>
 </head>
 <body>
@@ -45,6 +45,20 @@
     </div>
   </footer>
 
+  <div id="composerSheet" class="composer-veil" hidden>
+    <div class="composer" role="dialog" aria-label="Compose message">
+      <div class="composer-top">
+        <span id="composerState" class="composer-state">Transcript</span>
+        <button id="composerDone" class="mini-btn" type="button">Done</button>
+      </div>
+      <textarea id="composerText" placeholder="Speak or type…"></textarea>
+      <div class="composer-actions">
+        <button id="composerMic" class="mini-btn" type="button">🎙 Start mic</button>
+        <button id="composerSend" class="mini-btn" type="button">Send</button>
+      </div>
+    </div>
+  </div>
+
   <div id="switchVeil" class="switch-veil" hidden>
     <div class="switch-card">
       <span class="spin">●</span>
@@ -60,7 +74,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=27"></script>
+  <script src="static/app.js?v=28"></script>
   <script src="static/pull-refresh.js?v=12"></script>
 </body>
 </html>

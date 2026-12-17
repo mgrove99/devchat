@@ -8,6 +8,9 @@ const sendBtn = $("sendBtn"), newBtn = $("newBtn"), wsBtn = $("wsBtn");
 const modelBadge = $("modelBadge"), chatBtn = $("chatBtn");
 const pickSheet = $("pickSheet"), pickTitle = $("pickTitle"), pickList = $("pickList");
 const pickFilter = $("pickFilter");
+const composerSheet = $("composerSheet"), composerText = $("composerText");
+const composerState = $("composerState"), composerDone = $("composerDone");
+const composerMic = $("composerMic"), composerSend = $("composerSend");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn"), remicChk = $("remicChk");
 
@@ -178,10 +181,45 @@ async function selectWorkspace(path) {
 }
 
 /* ---------- send + job poll ---------- */
+/* ---------- composer overlay ---------- */
+/* draft.value stays the single source of truth — the composer mirrors it
+   while open so live transcription lands in the big box too. */
+function syncComposer() {
+  if (!composerSheet.hidden && composerText.value !== draft.value)
+    composerText.value = draft.value;
+}
+
+function openComposer(focusText) {
+  composerText.value = draft.value;
+  composerSheet.hidden = false;
+  paintComposerState();
+  /* Field-tap open: move focus into the big box so typing lands there.
+     Mic-triggered open skips this — popping the keyboard mid-dictation
+     can steal the audio session on some phones. */
+  if (focusText) composerText.focus();
+}
+
+function closeComposer() {
+  if (composerSheet.hidden) return;
+  draft.value = composerText.value;
+  composerSheet.hidden = true;
+}
+
+function paintComposerState() {
+  if (composerSheet.hidden) return;
+  const hot = listening || restartPending;
+  composerState.innerHTML = finishing
+    ? '<span class="spin">●</span> Finishing transcript…'
+    : hot ? "Listening…" : "Transcript";
+  composerMic.textContent = (listening || wantListening) ? "■ Stop mic" : "🎙 Start mic";
+  composerText.classList.toggle("listening", hot);
+}
+
 async function send(text) {
   text = (text || "").trim();
   if (!text) return;
   draft.value = "";
+  syncComposer();
   const r = await fetch("api/send", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -347,6 +385,7 @@ function beginRecognition(SR) {
         draft.value = base;
       }
     }
+    syncComposer();
   };
   rec.onend = () => {
     if (rec !== r) return; // superseded by a newer recognizer — ignore
@@ -417,6 +456,7 @@ function paintMicUI() {
     : "Start listening";
   draft.classList.toggle("listening", hot);
   draft.placeholder = hot ? "Listening… say “send it” to send" : "Speak or type…";
+  paintComposerState();
 }
 
 function stopMic() {
@@ -472,7 +512,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v27 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v28 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -480,10 +520,19 @@ micBtn.onclick = () => {
     );
   paintMicUI();
   startMic();
+  openComposer();
 };
 
 sendBtn.onclick = () => send(draft.value);
 draft.addEventListener("keydown", (e) => { if (e.key === "Enter") send(draft.value); });
+/* Tapping the field (or starting the mic) opens the big composer so a
+   whole spoken statement is visible, not just one line. */
+draft.addEventListener("focus", () => openComposer(true));
+composerDone.onclick = closeComposer;
+composerMic.onclick = () => micBtn.onclick();
+composerSend.onclick = () => { draft.value = composerText.value; composerSheet.hidden = true; send(draft.value); };
+composerText.addEventListener("input", () => { draft.value = composerText.value; });
+composerSheet.onclick = (e) => { if (e.target === composerSheet) closeComposer(); };
 
 muteBtn.onclick = () => {
   voiceOn = !voiceOn;
@@ -542,7 +591,7 @@ function openSheet(title, items, currentKey, render, onPick) {
 }
 pickSheet.onclick = (e) => { if (e.target === pickSheet) pickSheet.hidden = true; };
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") pickSheet.hidden = true;
+  if (e.key === "Escape") { pickSheet.hidden = true; closeComposer(); }
 });
 
 function pickRow(nameHtml, descText, chipHtml) {
@@ -726,7 +775,7 @@ chatBtn.onclick = () => {
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v27 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v28 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker
