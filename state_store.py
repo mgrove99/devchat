@@ -92,9 +92,20 @@ def chat_session(chat_id=None):
         return _chat(chat_id).get("session_id")
 
 
+def _custom_title(c):
+    """The user's own name for the chat — anything that isn't the
+    auto 'Chat N' pattern."""
+    t = (c.get("title") or "").strip()
+    return t if t and not re.match(r"^chat\s*\d+$", t, re.I) else ""
+
+
 def _chat_desc(c):
-    """One-line 'what this chat is about' — like Devin Desktop's session
-    titles, derived from the first user message."""
+    """One-line 'what this chat is about' — the user's custom name if set,
+    else a snippet of the first user message like Devin Desktop's
+    session titles."""
+    t = _custom_title(c)
+    if t:
+        return t
     for m in c.get("transcript") or []:
         if m.get("role") == "user" and (m.get("text") or "").strip():
             t = " ".join(m["text"].split())
@@ -103,19 +114,27 @@ def _chat_desc(c):
 
 
 def _display_title(c, idx):
-    """Display name: custom-named chats keep their title; auto-named chats
-    show their position (Chat 1..N), so numbering stays contiguous as
-    chats are deleted. Internal ids (c1/c2/…) never change."""
-    t = (c.get("title") or "").strip()
-    if t and not re.match(r"^chat\s*\d+$", t, re.I):
-        return t
+    """Position in the list (Chat 1..N) — always the reference number, so
+    numbering stays contiguous as chats are deleted. A custom name rides
+    in desc instead. Internal ids (c1/c2/…) never change."""
     return "Chat %d" % (idx + 1)
+
+
+def rename_chat(chat_id, title):
+    with _lock:
+        _chat(chat_id)["title"] = (title or "").strip()
+    save()
 
 
 def chats_list():
     with _lock:
         return [
-            {"id": c["id"], "title": _display_title(c, i), "desc": _chat_desc(c)}
+            {
+                "id": c["id"],
+                "title": _display_title(c, i),
+                "desc": _chat_desc(c),
+                "custom": _custom_title(c),
+            }
             for i, c in enumerate(_load()["chats"])
         ]
 
@@ -208,7 +227,12 @@ def snapshot(chat_id=None):
             "chat_title": _display_title(c, idx),
             "chat_desc": _chat_desc(c),
             "chats": [
-                {"id": x["id"], "title": _display_title(x, i), "desc": _chat_desc(x)}
+                {
+                    "id": x["id"],
+                    "title": _display_title(x, i),
+                    "desc": _chat_desc(x),
+                    "custom": _custom_title(x),
+                }
                 for i, x in enumerate(st["chats"])
             ],
             "active_chat": st["active_chat"],

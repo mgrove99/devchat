@@ -348,6 +348,12 @@ def api_chat_delete(body: ChatBody):
     return store.delete_chat(body.id)
 
 
+@app.post("/api/chat/rename")
+def api_chat_rename(body: ChatBody):
+    store.rename_chat(body.id, body.title)
+    return {"ok": True}
+
+
 @app.post("/api/new")
 def api_new(chat: str = ""):
     store.clear_chat(chat or None)

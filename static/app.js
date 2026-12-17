@@ -35,6 +35,9 @@ let chatCatalog = [];
 function esc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+function escAttr(s) {
+  return esc(s).replace(/"/g, "&quot;");
+}
 function md(src) {
   const blocks = [];
   src = src.replace(/```[\w-]*\n([\s\S]*?)```/g, (_, c) => {
@@ -601,11 +604,13 @@ function openSheet(title, items, currentKey, render, onPick) {
   pickSheet.hidden = false;
 }
 pickSheet.onclick = (e) => { if (e.target === pickSheet) pickSheet.hidden = true; };
-/* Delegated ✕ handler — survives picker re-draws from the filter box.
+/* Delegated ✕/✎ handlers — survive picker re-draws from the filter box.
    stopPropagation keeps the tap from also selecting the row. */
 pickList.addEventListener("click", (e) => {
   const x = e.target.closest(".chat-del");
-  if (x) { e.stopPropagation(); deleteChat(x.dataset.id); }
+  if (x) { e.stopPropagation(); deleteChat(x.dataset.id); return; }
+  const ed = e.target.closest(".chat-edit");
+  if (ed) { e.stopPropagation(); editChatTitle(ed); }
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { pickSheet.hidden = true; closeComposer(); }
@@ -793,24 +798,66 @@ async function switchChat(c) {
   pollState();
 }
 
+function editChatTitle(ed) {
+  const row = ed.closest(".pick-row");
+  if (!row) return;
+  const { id, label, desc, custom } = ed.dataset;
+  const d = document.createElement("div");
+  d.className = "pick-row chat-edit-row";
+  d.innerHTML =
+    `<div class="chat-two-line"><b>${esc(label)}</b> — ` +
+    `<input class="chat-title-in" type="text" maxlength="60" ` +
+    `value="${escAttr(custom)}" placeholder="${escAttr(desc || "Name this chat")}">` +
+    `</div>`;
+  row.replaceWith(d);
+  const inp = d.querySelector(".chat-title-in");
+  let done = false;
+  const commit = async (save) => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim();
+    if (save && v !== (custom || "").trim()) {
+      await fetch("api/chat/rename", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, title: v }),
+      });
+      const r = await (await fetch("api/chats")).json();
+      chatCatalog = r.chats || [];
+      if (id === chatId) pollState(); // topbar desc may change
+    }
+    if (!pickSheet.hidden) chatBtn.onclick(); // redraw rows in place
+  };
+  inp.addEventListener("keydown", (e) => {
+    e.stopPropagation(); // keep Esc from closing the whole sheet
+    if (e.key === "Enter") commit(true);
+    else if (e.key === "Escape") commit(false);
+  });
+  inp.addEventListener("blur", () => commit(true));
+  inp.addEventListener("click", (e) => e.stopPropagation());
+  inp.focus();
+}
+
 chatBtn.onclick = () => {
   xlog("chat tap — " + chatCatalog.length + " chats");
   openSheet(
     "Chats",
     chatCatalog
-      .map((c) => ({ key: c.id, title: c.title, desc: c.desc }))
+      .map((c) => ({ key: c.id, title: c.title, desc: c.desc, custom: c.custom || "" }))
       .concat([{ key: "__new", title: "＋ New chat" }]),
     chatId,
     /* Row = bold "Chat N" flowing straight into the subject on the same
        line, bleeding onto line 2 — both lines carry the description.
-       A small ✕ on the right closes that chat. */
+       ✎ opens an inline rename field; ✕ closes that chat. */
     (c) =>
       `<div class="chat-row-wrap">` +
       `<div class="chat-two-line"><b>${esc(c.title)}</b> — <span class="chat-two-desc">${esc(
         c.desc || (c.key === "__new" ? "Start a fresh conversation" : "Empty chat")
       )}</span></div>` +
       (c.key !== "__new"
-        ? `<span class="chat-del" data-id="${esc(c.key)}" title="Close chat">✕</span>`
+        ? `<span class="chat-edit" data-id="${escAttr(c.key)}" data-label="${escAttr(c.title)}" ` +
+          `data-desc="${escAttr(c.desc || "")}" data-custom="${escAttr(c.custom || "")}" ` +
+          `title="Rename chat">✎</span>` +
+          `<span class="chat-del" data-id="${escAttr(c.key)}" title="Close chat">✕</span>`
         : "") +
       `</div>`,
     switchChat
