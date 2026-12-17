@@ -272,6 +272,7 @@ const STANDALONE_PWA =
 
 let startTimer = null;   // watchdog: start() that never reaches onstart
 let restartPending = false; // session ended, auto-restart scheduled
+let finishing = false;   // stop() called — final words still transcribing
 let netErrStreak = 0;    // consecutive 'network' speech errors without a start
 
 /* Phone-side diagnostics land in bridge.log so we can see what an
@@ -313,6 +314,7 @@ function startMic() {
 }
 
 function beginRecognition(SR) {
+  finishing = false;
   if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
   const r = (rec = new SR());
   rec.lang = "en-US";
@@ -349,6 +351,7 @@ function beginRecognition(SR) {
   rec.onend = () => {
     if (rec !== r) return; // superseded by a newer recognizer — ignore
     listening = false;
+    finishing = false;
     xlog("rec onend want=" + wantListening + " working=" + working);
     if (wantListening && !working) {
       restartPending = true;
@@ -404,8 +407,11 @@ function paintMicUI() {
   const hot = listening || restartPending;
   micBtn.classList.toggle("on", hot);
   micBtn.setAttribute("aria-pressed", wantListening ? "true" : "false");
+  micBtn.classList.toggle("finishing", finishing);
   micLabel.textContent = hot
     ? "Listening — tap to stop"
+    : finishing
+    ? "Finishing transcript…"
     : wantListening
     ? working ? "Mic paused — tap to stop" : "Starting mic…"
     : "Start listening";
@@ -418,13 +424,24 @@ function stopMic() {
   listening = false;
   restartPending = false;
   clearTimeout(startTimer);
-  if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
+  if (rec) {
+    /* Keep rec alive so onend still fires: stop() flushes the last words
+       into the draft first, so the button circles "finishing" until the
+       session truly ends, then settles to idle. */
+    finishing = true;
+    try { rec.stop(); } catch (_) {}
+    /* If onend never lands, don't leave the button spinning forever. */
+    setTimeout(() => {
+      if (finishing) { finishing = false; rec = null; paintMicUI(); }
+    }, 3000);
+  }
   paintMicUI();
 }
 
 function micFail(msg) {
   wantListening = false;
   listening = false;
+  finishing = false;
   restartPending = false;
   clearTimeout(startTimer);
   if (rec) { try { rec.abort(); } catch (_) {} rec = null; }
@@ -455,7 +472,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v26 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v27 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -709,7 +726,7 @@ chatBtn.onclick = () => {
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v26 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v27 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker

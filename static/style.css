@@ -127,6 +127,14 @@ body { display: flex; flex-direction: column; }
 .mic-btn .mic-ico { font-size: 16px; }
 .mic-btn.on { background: var(--bad); color: #1a0505; }
 .mic-btn.on .mic-ico { animation: pulse 1s infinite; }
+/* "Finishing transcript" — stop() was tapped, last words still flushing in. */
+.mic-btn.finishing { background: var(--warn); color: #1a1205; }
+.mic-btn.finishing::after {
+  content: ""; width: 13px; height: 13px; flex: none;
+  border: 2px solid rgba(0, 0, 0, .3); border-top-color: #1a1205;
+  border-radius: 50%; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 .side-btns { flex: 1.5; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
 .mini-btn {
   background: var(--panel-2); color: var(--txt); border: 1px solid var(--line);
