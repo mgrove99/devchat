@@ -455,7 +455,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v24 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v25 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -698,20 +698,18 @@ chatBtn.onclick = () => {
       .map((c) => ({ key: c.id, title: c.title, desc: c.desc }))
       .concat([{ key: "__new", title: "＋ New chat" }]),
     chatId,
-    /* Every row is exactly two lines: bold "Chat N" on top, subject
-       snippet clipped to one line under it — uniform rows that are easy
-       to tell apart at a glance. */
+    /* Row = bold "Chat N" flowing straight into the subject on the same
+       line, bleeding onto line 2 — both lines carry the description. */
     (c) =>
-      `<span class="pick-name">${esc(c.title)}</span>` +
-      `<span class="pick-desc chat-desc-line">${esc(
+      `<div class="chat-two-line"><b>${esc(c.title)}</b> — <span class="chat-two-desc">${esc(
         c.desc || (c.key === "__new" ? "Start a fresh conversation" : "Empty chat")
-      )}</span>`,
+      )}</span></div>`,
     switchChat
   );
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v24 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v25 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker
