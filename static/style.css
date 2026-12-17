@@ -198,6 +198,7 @@ body { display: flex; flex-direction: column; }
 }
 .chat-del:active { color: var(--bad); border-color: var(--bad); }
 .chat-edit:active { color: var(--accent); border-color: var(--accent); }
+.chat-save { color: var(--accent); border-color: var(--accent); }
 .chat-title-in {
   flex: 1; min-width: 0;
   background: var(--panel); color: var(--txt);

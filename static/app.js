@@ -590,7 +590,12 @@ function openSheet(title, items, currentKey, render, onPick) {
       b.type = "button";
       b.className = "pick-row" + (it.key === currentKey ? " sel" : "");
       b.innerHTML = render(it);
-      b.onclick = () => { pickSheet.hidden = true; onPick(it); };
+      b.onclick = (e) => {
+        /* In-row ✎/✕ controls handle their own taps — don't select the
+           row / close the sheet out from under them. */
+        if (e.target.closest(".chat-del, .chat-edit")) return;
+        pickSheet.hidden = true; onPick(it);
+      };
       pickList.appendChild(b);
     });
     if (shown.length > PICK_CAP) {
@@ -807,8 +812,8 @@ function editChatTitle(ed) {
   d.innerHTML =
     `<div class="chat-two-line"><b>${esc(label)}</b> — ` +
     `<input class="chat-title-in" type="text" maxlength="60" ` +
-    `value="${escAttr(custom)}" placeholder="${escAttr(desc || "Name this chat")}">` +
-    `</div>`;
+    `value="${escAttr(custom || desc || "")}" placeholder="Name this chat">` +
+    `</div><span class="chat-edit chat-save" title="Save name">✓</span>`;
   row.replaceWith(d);
   const inp = d.querySelector(".chat-title-in");
   let done = false;
@@ -834,7 +839,12 @@ function editChatTitle(ed) {
   });
   inp.addEventListener("blur", () => commit(true));
   inp.addEventListener("click", (e) => e.stopPropagation());
+  d.querySelector(".chat-save").addEventListener("click", (e) => {
+    e.stopPropagation();
+    commit(true);
+  });
   inp.focus();
+  inp.select();
 }
 
 chatBtn.onclick = () => {
