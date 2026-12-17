@@ -126,7 +126,12 @@ def _pending_jobs():
         for j in _jobs.values():
             if j["status"] not in ("queued", "running"):
                 continue
-            row = {"id": j["id"], "status": j["status"], "started": j["started"]}
+            row = {
+                "id": j["id"],
+                "status": j["status"],
+                "started": j["started"],
+                "chat": j.get("chat"),
+            }
             if j["status"] == "running":
                 row["activity"] = runner.session_activity(j.get("session_id"))
             out.append(row)
@@ -337,7 +342,14 @@ def api_chats():
 def api_chats_new(body: ChatBody | None = None):
     # Body is optional — the /devin/ proxy can arrive with it stripped,
     # which used to hard-422 the whole "new chat" flow.
-    return store.new_chat(body.title if body else None)
+    c = store.new_chat(body.title if body else None)
+    # Hand back the position-based display title ("Chat 4"), not the raw
+    # internal counter title ("Chat 10") — the topbar painted that number
+    # for a beat until the next state poll corrected it.
+    row = next((r for r in store.chats_list() if r["id"] == c["id"]), None)
+    if row:
+        c["title"], c["desc"] = row["title"], row["desc"]
+    return c
 
 
 @app.post("/api/chat")

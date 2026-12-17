@@ -1,10 +1,15 @@
-/* Devin Voice Bridge — mobile PWA front end.
+/* Deleron DevChat — mobile PWA front end.
    Voice in (Web Speech), full chat UI, TTS out on <spoken> tags. */
+
+/* Single version source: the UI build number — bump whenever any UI
+   asset changes (css/js/html). Shown in Settings → About and stamped
+   into client log lines so bridge.log proves which build loaded. */
+const APP_VERSION = "62";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
 const micBtn = $("micBtn"), micLabel = $("micLabel"), modeBtn = $("modeBtn");
-const sendBtn = $("sendBtn"), newBtn = $("newBtn"), wsBtn = $("wsBtn");
+const sendBtn = $("sendBtn"), wsBtn = $("wsBtn");
 const modelBadge = $("modelBadge"), chatBtn = $("chatBtn");
 const pickSheet = $("pickSheet"), pickTitle = $("pickTitle"), pickList = $("pickList");
 const pickFilter = $("pickFilter");
@@ -21,9 +26,13 @@ let seenIds = new Set();
 let lastSpoken = "";
 let listening = false;
 let wantListening = false;   // user intent — survives pauses while Devin works
-let working = false;         // a devin turn is queued/running
+let working = false;         // any devin turn is queued/running (global busy)
+let micHold = false;         // a turn for THIS chat is queued/running — pauses this window's mic
 let rec = null;
-let voiceOn = true;
+/* Persisted like font/width — default muted. A plain `true` here used to
+   reset the choice on every reload (and pull-to-refresh IS a reload), so
+   the phone "unmuted itself" whenever the page got reloaded. */
+let voiceOn = localStorage.getItem("dvb_voice") === "on";
 let lastStatus = {};
 
 /* Chats: ?chat=c2 pins this window to a chat (two-window mode); otherwise
@@ -104,6 +113,10 @@ function renderMsg(m) {
     lastUserEl = div;
     awaitingReply = true;
     chat.scrollTop = chat.scrollHeight;
+    /* Same-poll layout shifts (status bar sliding in right after) can
+       still clip the bottom — re-assert next frame so the whole bubble
+       lands in view. */
+    requestAnimationFrame(() => { chat.scrollTop = chat.scrollHeight; });
   } else if (awaitingReply && lastUserEl && lastUserEl.isConnected) {
     awaitingReply = false;
     chat.scrollTop = Math.max(0, lastUserEl.offsetTop - chat.offsetTop - 8);
@@ -124,13 +137,24 @@ async function pollState() {
     if (reqChat !== chatId) return; // switched mid-flight — drop stale state
     hideSwitching();
     lastStatus = s;
+    /* Server moved the active chat under us (another window switched):
+       whatever is speaking belongs to the old chat — cut it. */
+    if (chatId && s.chat && s.chat !== chatId) speechSynthesis.cancel();
     chatId = s.chat || chatId;
     chatTitle = s.chat_title || "";
     chatDesc = s.chat_desc || "";
     chatCatalog = s.chats || [];
     setChatBtn();
     (s.transcript || []).forEach(renderMsg);
-    if (s.busy !== working) { working = s.busy; paintMicUI(); }
+    /* The mic holds only for jobs on the chat this window shows — a turn
+       on some other chat shouldn't stop dictation here, nor blip a
+       restart when it finishes. */
+    const hold = (s.pending || []).some((p) => !p.chat || p.chat === chatId);
+    if (s.busy !== working || hold !== micHold) {
+      working = s.busy;
+      micHold = hold;
+      paintMicUI();
+    }
     setStatus(s);
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
@@ -143,9 +167,20 @@ async function pollState() {
 let statusNote = null;
 
 function setStatus(s) {
+  /* Un/hiding this bar changes the chat scrollport height. A fresh user
+     bubble pops in fully scrolled, then loses its lower half when the
+     "working…" bar slides in — so if we were parked at the bottom, stay
+     there after the toggle. */
+  const wasBottom = nearBottom();
+  const prevHidden = statusBar.hidden;
+  const repin = () => {
+    if (wasBottom && statusBar.hidden !== prevHidden)
+      chat.scrollTop = chat.scrollHeight;
+  };
   if (statusNote && Date.now() < statusNote.until) {
     statusBar.hidden = false;
     statusBar.textContent = statusNote.text;
+    repin();
     return;
   }
   statusNote = null;
@@ -170,6 +205,7 @@ function setStatus(s) {
     statusBar.hidden = true;
     statusBar.classList.remove("stale");
   }
+  repin();
 }
 
 /* ---------- workspaces ---------- */
@@ -229,15 +265,38 @@ function paintComposerState() {
     ? '<span class="spin">●</span> Finishing transcript…'
     : hot ? "Listening…" : "Transcript";
   composerMic.classList.toggle("finishing", finishing);
+  composerMic.classList.toggle("on", hot);   // same red the dock mic wears live
   composerMic.textContent = finishing
     ? "Finishing…"
     : (listening || wantListening) ? "■ Stop mic" : "🎙 Start mic";
   composerText.classList.toggle("listening", hot);
 }
 
+/* Mic hot + re-mic off: don't fire the text out immediately — stop()
+   still has spoken words buffered that flush into the draft over the
+   next moments. Defer the send until onend so the tail isn't cut off
+   (the message IS what you said, not what was in the box at tap time). */
+let sendAfterFlush = false;
+
 async function send(text) {
   text = (text || "").trim();
   if (!text) return;
+  sendAfterFlush = false; // an explicit send disarms any parked one — no double-fire
+  if (!remicChk.checked && (listening || wantListening)) {
+    sendAfterFlush = true;
+    stopMic(); // finishing shows while the tail words land
+    /* onend normally lands within a second or two; if it never does,
+       send whatever flushed rather than eating the send. */
+    setTimeout(() => {
+      if (sendAfterFlush) { sendAfterFlush = false; send(draft.value); }
+    }, 5000);
+    return;
+  }
+  /* Send owns the draft from here — park the composer sheet. In the
+     deferred path above it stays open so "Finishing transcript…" is
+     visible while the tail flushes, then this line closes it when the
+     send actually fires. */
+  composerSheet.hidden = true;
   draft.value = "";
   syncComposer();
   const r = await fetch("api/send", {
@@ -259,6 +318,14 @@ async function pollJob(jid) {
     try { j = await (await fetch("api/job/" + jid)).json(); }
     catch (_) { continue; }
     if (j.status === "done") {
+      /* The reply belongs to a chat this window isn't showing (switched
+         mid-turn, or a second window): no voice, no re-mic beep — just a
+         silent note naming where it landed. */
+      if (j.chat && chatId && j.chat !== chatId) {
+        const row = chatCatalog.find((c) => c.id === j.chat);
+        setStatusText("Reply landed in " + ((row && row.title) || j.chat) + ".", 8);
+        return;
+      }
       const spoken = j.spoken || sanitizeForSpeech(j.text || "");
       if (spoken) speak(spoken);
       else afterSpeech();
@@ -269,7 +336,8 @@ async function pollJob(jid) {
       return;
     }
     if (j.status === "error") {
-      speak("Sorry, Devin hit an error. " + (j.error || "").slice(0, 160));
+      if (!(j.chat && chatId && j.chat !== chatId))
+        speak("Sorry, Devin hit an error. " + (j.error || "").slice(0, 160));
       return;
     }
   }
@@ -293,7 +361,9 @@ function sanitizeForSpeech(text) {
 
 function speak(text) {
   lastSpoken = text;
-  if (!voiceOn) { afterSpeech(); return; }
+  /* A hidden window never talks — with two chats open, the backgrounded
+     one was reading its replies over whatever you were looking at. */
+  if (!voiceOn || document.hidden) { afterSpeech(); return; }
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -349,7 +419,7 @@ function speechErrorText(err) {
   switch (err) {
     case "not-allowed":
     case "service-not-allowed":
-      return "Microphone is blocked — allow mic access for this app (Settings → Apps → SITE AccessHub → Permissions), then tap again.";
+      return "Microphone is blocked — allow mic access for this app (Settings → Apps → DevChat → Permissions), then tap again.";
     case "audio-capture":
       return "No working microphone found on this phone.";
     case "network":
@@ -362,6 +432,9 @@ function speechErrorText(err) {
 }
 
 function startMic() {
+  /* Hidden windows keep their armed intent but must not grab the phone's
+     single mic — visibilitychange restarts us when we're back in front. */
+  if (document.hidden) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { micFail("No speech recognition on this browser."); return; }
   /* No getUserMedia preflight at all: on Android the mic is single-client,
@@ -410,12 +483,18 @@ function beginRecognition(SR) {
   rec.onend = () => {
     if (rec !== r) return; // superseded by a newer recognizer — ignore
     listening = false;
-    finishing = false;
-    xlog("rec onend want=" + wantListening + " working=" + working);
-    if (wantListening && !working) {
+    xlog("rec onend want=" + wantListening + " hold=" + micHold + " busy=" + working);
+    /* Hold "Finishing transcript…" a beat when the session ends almost
+       instantly — the same-frame flip back to gray reads as broken. */
+    if (finishing) setTimeout(() => { finishing = false; paintMicUI(); }, 800);
+    else finishing = false;
+    /* A send was parked on this flush — the tail words are in the draft
+       now; fire it out complete. */
+    if (sendAfterFlush) { sendAfterFlush = false; send(draft.value); }
+    if (wantListening && !micHold && !document.hidden) {
       restartPending = true;
       setTimeout(() => {
-        if (wantListening && rec === r && !working) tryStart();
+        if (wantListening && rec === r && !micHold && !document.hidden) tryStart();
         else restartPending = false;
         paintMicUI();
       }, 100);
@@ -472,7 +551,7 @@ function paintMicUI() {
     : finishing
     ? "Finishing transcript…"
     : wantListening
-    ? working ? "Mic paused — tap to stop" : "Starting mic…"
+    ? micHold ? "Mic paused — tap to stop" : "Starting mic…"
     : "Start listening";
   draft.classList.toggle("listening", hot);
   draft.placeholder = hot ? "Listening… say “send it” to send" : "Speak or type…";
@@ -534,7 +613,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v33 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v" + APP_VERSION + " standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -552,16 +631,21 @@ draft.addEventListener("keydown", (e) => { if (e.key === "Enter") send(draft.val
 draft.addEventListener("focus", () => openComposer(true));
 composerDone.onclick = closeComposer;
 composerMic.onclick = () => micBtn.onclick();
-composerSend.onclick = () => { draft.value = composerText.value; composerSheet.hidden = true; send(draft.value); };
+composerSend.onclick = () => { draft.value = composerText.value; send(draft.value); };
 composerText.addEventListener("input", () => { draft.value = composerText.value; });
 composerSheet.onclick = (e) => { if (e.target === composerSheet) closeComposer(); };
 
-muteBtn.onclick = () => {
-  voiceOn = !voiceOn;
+function paintMute() {
   muteBtn.textContent = voiceOn ? "🔊 Voice on" : "🔇 Muted";
   muteBtn.setAttribute("aria-pressed", voiceOn ? "false" : "true");
+}
+muteBtn.onclick = () => {
+  voiceOn = !voiceOn;
+  localStorage.setItem("dvb_voice", voiceOn ? "on" : "off");
+  paintMute();
   if (!voiceOn) speechSynthesis.cancel();
 };
+paintMute();
 
 stopSpeakBtn.onclick = async () => {
   speechSynthesis.cancel();
@@ -579,6 +663,29 @@ stopSpeakBtn.onclick = async () => {
   afterSpeech();
 };
 replayBtn.onclick = () => { if (lastSpoken) speak(lastSpoken); };
+
+/* re-mic persists like mute/font/width — your hands-free preference is
+   a setting, not a per-session thing. Default on. */
+remicChk.checked = localStorage.getItem("dvb_remic") !== "off";
+remicChk.addEventListener("change", () => {
+  localStorage.setItem("dvb_remic", remicChk.checked ? "on" : "off");
+});
+
+/* Two chats can be open in separate windows — only the one in front may
+   use the mic or make sound. Going hidden: drop any session (wantListening
+   stays armed). Coming back: resume the mic like a reply just ended. */
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    speechSynthesis.cancel();
+    clearTimeout(startTimer);
+    restartPending = false;
+    listening = false;
+    if (rec) { try { rec.abort(); } catch (_) {} }
+    paintMicUI();
+  } else if (wantListening && !listening && !restartPending && !micHold) {
+    startMic();
+  }
+});
 
 /* ---------- picker sheet (shared by mode / model / workspace) ---------- */
 const PICK_CAP = 300; // long catalogs render capped — the filter narrows the rest
@@ -751,13 +858,6 @@ wsBtn.onclick = () =>
     (w) => selectWorkspace(w.path)
   );
 
-newBtn.onclick = async () => {
-  await fetch("api/new" + (chatId ? "?chat=" + encodeURIComponent(chatId) : ""), { method: "POST" });
-  resetChatView();
-  lastSpoken = "";
-  pollState();
-};
-
 /* ---------- chats ---------- */
 /* Two-line tab like Devin Desktop's session titles but tighter: 💬N on
    top, a condensed first-question snippet under it. */
@@ -833,6 +933,8 @@ async function deleteChat(id) {
 
 async function switchChat(c) {
   xlog("chat pick: " + c.key);
+  /* Anything still talking belongs to the chat we're leaving. */
+  speechSynthesis.cancel();
   /* Veil from the tap — it doesn't lift until THIS chat's state lands
      (a fresh empty chat paints instantly and the veil drops on it). */
   showSwitching(c.key === "__new" ? "a new chat" : (c.title || c.key));
@@ -856,7 +958,7 @@ async function switchChat(c) {
         "The bridge didn't make the chat.",
         `api/chats/new -> ${r.status} ${txt.slice(0, 160)}`,
         () => switchChat({ key: "__new", title: "＋ New chat" }));
-    c = { key: cj.id, id: cj.id, title: cj.title, desc: "" };
+    c = { key: cj.id, id: cj.id, title: cj.title, desc: cj.desc || "" };
     xlog("chats/new -> " + JSON.stringify(cj).slice(0, 120));
   }
   /* Remember where we were — if the server won't confirm the switch we
@@ -969,7 +1071,8 @@ chatBtn.onclick = () => {
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v33 standalone=" + STANDALONE_PWA + " host=" + location.host);
+$("aboutVer").textContent = "v" + APP_VERSION;
+xlog("app boot v" + APP_VERSION + " standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker

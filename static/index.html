@@ -2,26 +2,28 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#0b0f17" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="manifest" href="static/manifest.webmanifest?v=2" crossorigin="use-credentials" />
+  <link rel="manifest" href="static/manifest.webmanifest?v=3" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png" />
-  <link rel="stylesheet" href="static/style.css?v=32" />
-  <title>Devin Voice Bridge</title>
+  <link rel="stylesheet" href="static/style.css?v=48" />
+  <title>Deleron DevChat</title>
 </head>
 <body>
-  <header class="topbar">
-    <button id="modeBtn" class="mode-btn bypass" type="button">BYPASS</button>
-    <button id="newBtn" class="icon-btn new-btn" type="button" title="New agent — clears session">↺</button>
-    <button id="chatBtn" class="icon-btn" type="button" title="Switch chat">💬1</button>
-    <button id="modelBadge" class="model-badge" type="button" title="Model">…</button>
-    <button id="menuBtn" class="icon-btn font-btn" type="button" title="Settings">⋮</button>
-  </header>
+  <div class="topwrap">
+    <div class="brandline"><span>DevChat</span></div>
+    <header class="topbar">
+      <button id="modeBtn" class="mode-btn bypass" type="button">BYPASS</button>
+      <button id="chatBtn" class="icon-btn" type="button" title="Switch chat">💬1</button>
+      <button id="modelBadge" class="model-badge" type="button" title="Model">…</button>
+      <button id="menuBtn" class="icon-btn font-btn" type="button" title="Settings">⋮</button>
+    </header>
 
-  <button id="wsBtn" class="ws-path" type="button" title="Workspace — tap to change">Workspace…</button>
+    <button id="wsBtn" class="ws-path" type="button" title="Workspace — tap to change">Workspace…</button>
+  </div>
 
   <main id="chat" class="chat" aria-live="polite"></main>
 
@@ -38,7 +40,7 @@
         <span id="micLabel">Start listening</span>
       </button>
       <div class="side-btns">
-        <button id="muteBtn" class="mini-btn" type="button" aria-pressed="false">🔊 Voice on</button>
+        <button id="muteBtn" class="mini-btn" type="button" aria-pressed="true">🔇 Muted</button>
         <button id="stopSpeakBtn" class="mini-btn" type="button" title="Stop speech and cancel Devin work">■ Stop</button>
         <button id="replayBtn" class="mini-btn" type="button">⟳ Replay</button>
         <label class="remic"><input id="remicChk" type="checkbox" checked /> re-mic after reply</label>
@@ -92,6 +94,14 @@
         <span id="wVal" class="menu-val">100%</span>
         <button id="wUp" class="mini-btn font-step" type="button">+</button>
       </div>
+      <div class="about-box">
+        <img class="about-logo" src="static/icon-192.png" alt="DevChat logo" />
+        <div class="about-txt">
+          <b>Deleron DevChat</b>
+          <span class="about-sub">Voice bridge for Devin CLI</span>
+          <span id="aboutVer" class="about-ver">…</span>
+        </div>
+      </div>
       <button id="menuDone" class="mini-btn font-done" type="button">Done</button>
     </div>
   </div>
@@ -104,7 +114,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=41"></script>
-  <script src="static/pull-refresh.js?v=12"></script>
+  <script src="static/app.js?v=62"></script>
+  <script src="static/pull-refresh.js?v=18"></script>
 </body>
 </html>

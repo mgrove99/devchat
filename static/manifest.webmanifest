@@ -1,7 +1,7 @@
 {
-  "name": "Devin",
-  "short_name": "Devin",
-  "description": "Hands-free walkie-talkie bridge to Devin CLI",
+  "name": "Deleron DevChat",
+  "short_name": "DevChat",
+  "description": "Hands-free voice bridge for Devin CLI — unofficial personal project, not affiliated with Cognition AI",
   "start_url": "../",
   "scope": "../",
   "display": "standalone",
