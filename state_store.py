@@ -91,9 +91,19 @@ def chat_session(chat_id=None):
         return _chat(chat_id).get("session_id")
 
 
+def _chat_desc(c):
+    """One-line 'what this chat is about' — like Devin Desktop's session
+    titles, derived from the first user message."""
+    for m in c.get("transcript") or []:
+        if m.get("role") == "user" and (m.get("text") or "").strip():
+            t = " ".join(m["text"].split())
+            return t[:42] + ("…" if len(t) > 42 else "")
+    return ""
+
+
 def chats_list():
     with _lock:
-        return [{"id": c["id"], "title": c["title"]} for c in _load()["chats"]]
+        return [{"id": c["id"], "title": c["title"], "desc": _chat_desc(c)} for c in _load()["chats"]]
 
 
 def append_msg(role, text, chat_id=None):
@@ -161,7 +171,8 @@ def snapshot(chat_id=None):
             "mode": st["mode"],
             "chat": c["id"],
             "chat_title": c["title"],
-            "chats": [{"id": x["id"], "title": x["title"]} for x in st["chats"]],
+            "chat_desc": _chat_desc(c),
+            "chats": [{"id": x["id"], "title": x["title"], "desc": _chat_desc(x)} for x in st["chats"]],
             "active_chat": st["active_chat"],
             "session_id": c["session_id"],
             "transcript": c["transcript"],

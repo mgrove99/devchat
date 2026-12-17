@@ -41,13 +41,32 @@ body { display: flex; flex-direction: column; }
 }
 .btn-col { display: flex; flex-direction: column; gap: 3px; }
 .btn-col .icon-btn { font-size: 12px; padding: 2px 8px; border-radius: 8px; }
-.ws-btn {
-  flex: 1; min-width: 0; background: var(--panel-2); color: var(--txt);
-  border: 1px solid var(--line); border-radius: 10px; padding: 8px;
-  font-size: 13px; text-overflow: ellipsis; overflow: hidden;
-  white-space: nowrap; text-align: left;
+/* Chat tab = 💬N over a condensed 2-line subject snippet */
+#chatBtn {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 0; padding: 3px 8px; max-width: 96px;
 }
+#chatBtn .chat-btn-num { font-size: 12px; line-height: 1.15; }
+#chatBtn .chat-btn-desc {
+  font-size: 8.5px; line-height: 1.1; letter-spacing: -0.2px;
+  color: var(--dim); max-width: 84px; text-align: center;
+  overflow: hidden; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+/* Workspace as a full-width line under the topbar — the exact folder,
+   not a cramped truncated button. Tapping it still opens the picker. */
+.ws-path {
+  display: block; width: 100%;
+  background: var(--panel); color: var(--dim);
+  border: none; border-bottom: 1px solid var(--line);
+  padding: 4px 12px; font-size: 11.5px; text-align: left;
+  font-family: ui-monospace, Consolas, monospace;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.ws-path::before { content: "📁  "; opacity: .55; }
+.ws-path:active { background: var(--panel-2); }
 .model-badge {
+  margin-left: auto; /* keeps it pinned right now that wsBtn left the bar */
   font-size: 11px; color: var(--dim); white-space: nowrap;
   background: var(--panel-2); cursor: pointer;
   border: 1px solid var(--line); border-radius: 20px; padding: 4px 8px;

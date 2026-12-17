@@ -25,6 +25,7 @@ let lastStatus = {};
 const PINNED_CHAT = new URLSearchParams(location.search).get("chat") || "";
 let chatId = PINNED_CHAT;
 let chatTitle = "";
+let chatDesc = "";
 let chatCatalog = [];
 
 /* ---------- tiny markdown (enough for chat: code, bold, links, tables) ---------- */
@@ -59,6 +60,24 @@ function md(src) {
 }
 
 /* ---------- transcript ---------- */
+/* Re-anchor on replies: a fresh Devin reply after your question scrolls
+   so YOUR bubble sits at the top of the window — no hunting up-screen to
+   find where the answer starts. Later messages don't yank your reading
+   position unless you're already at the bottom. */
+let lastUserEl = null;
+let awaitingReply = false;
+
+function nearBottom() {
+  return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120;
+}
+
+function resetChatView() {
+  seenIds.clear();
+  chat.innerHTML = "";
+  lastUserEl = null;
+  awaitingReply = false;
+}
+
 function renderMsg(m) {
   if (seenIds.has(m.id)) return;
   seenIds.add(m.id);
@@ -72,7 +91,16 @@ function renderMsg(m) {
     div.textContent = text;
   }
   chat.appendChild(div);
-  chat.scrollTop = chat.scrollHeight;
+  if (m.role === "user") {
+    lastUserEl = div;
+    awaitingReply = true;
+    chat.scrollTop = chat.scrollHeight;
+  } else if (awaitingReply && lastUserEl && lastUserEl.isConnected) {
+    awaitingReply = false;
+    chat.scrollTop = Math.max(0, lastUserEl.offsetTop - chat.offsetTop - 8);
+  } else if (nearBottom()) {
+    chat.scrollTop = chat.scrollHeight;
+  }
 }
 
 async function pollState() {
@@ -89,6 +117,7 @@ async function pollState() {
     lastStatus = s;
     chatId = s.chat || chatId;
     chatTitle = s.chat_title || "";
+    chatDesc = s.chat_desc || "";
     chatCatalog = s.chats || [];
     setChatBtn();
     (s.transcript || []).forEach(renderMsg);
@@ -133,7 +162,7 @@ async function loadWorkspaces() {
     const w = await (await fetch("api/workspaces")).json();
     wsCatalog = w.workspaces || [];
     currentWs = w.current || "";
-    wsBtn.textContent = shortWs(currentWs) || "Workspace…";
+    wsBtn.textContent = currentWs || "Workspace…";
   } catch (_) { /* offline blip */ }
 }
 
@@ -143,9 +172,8 @@ async function selectWorkspace(path) {
     body: JSON.stringify({ path }),
   });
   currentWs = path;
-  wsBtn.textContent = shortWs(path);
-  seenIds.clear();
-  chat.innerHTML = "";
+  wsBtn.textContent = path;
+  resetChatView();
   pollState();
 }
 
@@ -427,7 +455,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v22 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v23 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -598,17 +626,20 @@ wsBtn.onclick = () =>
 
 newBtn.onclick = async () => {
   await fetch("api/new" + (chatId ? "?chat=" + encodeURIComponent(chatId) : ""), { method: "POST" });
-  seenIds.clear();
-  chat.innerHTML = "";
+  resetChatView();
   lastSpoken = "";
   pollState();
 };
 
 /* ---------- chats ---------- */
+/* Two-line tab like Devin Desktop's session titles but tighter: 💬N on
+   top, a condensed first-question snippet under it. */
 function setChatBtn() {
   const n = (chatTitle || "").replace(/^chat\s*/i, "") || "?";
-  chatBtn.textContent = "💬" + n;
-  chatBtn.title = "Switch chat — " + (chatTitle || "…");
+  chatBtn.innerHTML =
+    `<span class="chat-btn-num">💬${n}</span>` +
+    (chatDesc ? `<span class="chat-btn-desc">${esc(chatDesc)}</span>` : "");
+  chatBtn.title = "Switch chat — " + (chatTitle || "…") + (chatDesc ? ": " + chatDesc : "");
 }
 
 /* Interstitial while a chat switch loads — replaces the old blank flash
@@ -642,6 +673,7 @@ async function switchChat(c) {
   }
   chatId = c.id || c.key;
   chatTitle = c.title || chatTitle;
+  chatDesc = c.desc || "";
   if (PINNED_CHAT) {
     history.replaceState(null, "", "?chat=" + encodeURIComponent(chatId));
   } else {
@@ -651,8 +683,7 @@ async function switchChat(c) {
     });
     xlog("api/chat -> " + r.status);
   }
-  seenIds.clear();
-  chat.innerHTML = "";
+  resetChatView();
   setChatBtn();
   showSwitching(chatTitle || chatId);
   setStatusText("On " + (chatTitle || chatId) + ".", 5);
@@ -664,16 +695,16 @@ chatBtn.onclick = () => {
   openSheet(
     "Chats",
     chatCatalog
-      .map((c) => ({ key: c.id, title: c.title }))
+      .map((c) => ({ key: c.id, title: c.title, desc: c.desc }))
       .concat([{ key: "__new", title: "＋ New chat" }]),
     chatId,
-    (c) => pickRow(esc(c.title), c.key === "__new" ? "Start a fresh conversation" : ""),
+    (c) => pickRow(esc(c.title), c.key === "__new" ? "Start a fresh conversation" : c.desc || ""),
     switchChat
   );
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v22 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v23 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker
