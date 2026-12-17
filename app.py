@@ -334,8 +334,10 @@ def api_chats():
 
 
 @app.post("/api/chats/new")
-def api_chats_new(body: ChatBody):
-    return store.new_chat(body.title or None)
+def api_chats_new(body: ChatBody | None = None):
+    # Body is optional — the /devin/ proxy can arrive with it stripped,
+    # which used to hard-422 the whole "new chat" flow.
+    return store.new_chat(body.title if body else None)
 
 
 @app.post("/api/chat")

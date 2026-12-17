@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=2" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png" />
-  <link rel="stylesheet" href="static/style.css?v=31" />
+  <link rel="stylesheet" href="static/style.css?v=32" />
   <title>Devin Voice Bridge</title>
 </head>
 <body>
@@ -62,8 +62,16 @@
 
   <div id="switchVeil" class="switch-veil" hidden>
     <div class="switch-card">
-      <span class="spin">●</span>
+      <span id="switchSpin" class="spin">●</span>
       <span id="switchLabel">Switching…</span>
+      <div id="switchErr" class="switch-err" hidden>
+        <b id="switchErrMsg">Couldn't switch chats.</b>
+        <input id="switchErrDetail" class="switch-err-detail" readonly value="" />
+        <div class="switch-err-btns">
+          <button id="switchRetry" class="mini-btn" type="button">Retry</button>
+          <button id="switchCancel" class="mini-btn" type="button">Cancel</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -96,7 +104,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=40"></script>
+  <script src="static/app.js?v=41"></script>
   <script src="static/pull-refresh.js?v=12"></script>
 </body>
 </html>

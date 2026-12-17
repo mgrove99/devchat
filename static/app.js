@@ -772,11 +772,15 @@ function setChatBtn() {
 /* Interstitial while a chat switch loads — replaces the old blank flash
    that made taps look ignored. Cleared by the first non-stale pollState,
    or by a safety timeout so a dead bridge can't trap the view. */
-const switchVeil = $("switchVeil"), switchLabel = $("switchLabel");
+const switchVeil = $("switchVeil"), switchLabel = $("switchLabel"), switchSpin = $("switchSpin");
+const switchErr = $("switchErr"), switchErrMsg = $("switchErrMsg");
+const switchErrDetail = $("switchErrDetail"), switchRetry = $("switchRetry"), switchCancel = $("switchCancel");
 let switchTimer = null;
 
 function showSwitching(label) {
   switchLabel.textContent = "Switching to " + label + "…";
+  switchErr.hidden = true;
+  switchSpin.hidden = false;
   switchVeil.hidden = false;
   clearTimeout(switchTimer);
   switchTimer = setTimeout(hideSwitching, 8000);
@@ -786,6 +790,25 @@ function hideSwitching() {
   clearTimeout(switchTimer);
   switchTimer = null;
   switchVeil.hidden = true;
+  switchErr.hidden = true;
+  switchSpin.hidden = false;
+}
+
+/* Failure inside the veil: friendly line + copyable technical detail +
+   Retry (re-runs the same switch) / Cancel. No safety timeout while the
+   user is reading — it stays until dismissed. */
+function switchFail(msg, detail, retry) {
+  clearTimeout(switchTimer);
+  switchLabel.textContent = "Hmm, that didn't go through.";
+  switchSpin.hidden = true;
+  switchErrMsg.textContent = msg;
+  switchErrDetail.value = detail || "";
+  switchErr.hidden = false;
+  switchVeil.hidden = false;
+  switchRetry.onclick = retry;
+  switchCancel.onclick = hideSwitching;
+  switchErrDetail.onclick = () => switchErrDetail.select();
+  xlog("switch fail: " + msg + " | " + (detail || ""));
 }
 
 async function deleteChat(id) {
@@ -810,29 +833,66 @@ async function deleteChat(id) {
 
 async function switchChat(c) {
   xlog("chat pick: " + c.key);
+  /* Veil from the tap — it doesn't lift until THIS chat's state lands
+     (a fresh empty chat paints instantly and the veil drops on it). */
+  showSwitching(c.key === "__new" ? "a new chat" : (c.title || c.key));
   if (c.key === "__new") {
+    let r, txt = "";
     try {
-      c = await (await fetch("api/chats/new", {
+      r = await fetch("api/chats/new", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-      })).json();
-      xlog("chats/new -> " + JSON.stringify(c).slice(0, 120));
-    } catch (e) { xlog("chats/new threw: " + e); return; }
+      });
+      txt = await r.text();
+    } catch (e) {
+      return switchFail(
+        "Couldn't reach the bridge to make a new chat.",
+        "fetch api/chats/new: " + e,
+        () => switchChat({ key: "__new", title: "＋ New chat" }));
+    }
+    let cj = null;
+    try { cj = JSON.parse(txt); } catch (_) {}
+    if (!r.ok || !cj || !cj.id)
+      return switchFail(
+        "The bridge didn't make the chat.",
+        `api/chats/new -> ${r.status} ${txt.slice(0, 160)}`,
+        () => switchChat({ key: "__new", title: "＋ New chat" }));
+    c = { key: cj.id, id: cj.id, title: cj.title, desc: "" };
+    xlog("chats/new -> " + JSON.stringify(cj).slice(0, 120));
   }
+  /* Remember where we were — if the server won't confirm the switch we
+     roll back so the view and chatId stay honest. */
+  const prev = { id: chatId, title: chatTitle, desc: chatDesc };
   chatId = c.id || c.key;
   chatTitle = c.title || chatTitle;
   chatDesc = c.desc || "";
   if (PINNED_CHAT) {
     history.replaceState(null, "", "?chat=" + encodeURIComponent(chatId));
   } else {
-    const r = await fetch("api/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: chatId }),
-    });
-    xlog("api/chat -> " + r.status);
+    /* Checks & balances: ask the server to switch, then verify — api/chat
+       echoes the bridge's real active id, so we confirm it landed.
+       One retry built in; a real failure gets the friendly card. */
+    let ok = false;
+    for (let i = 0; i < 2 && !ok; i++) {
+      try {
+        const r = await fetch("api/chat", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: chatId }),
+        });
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        ok = !!(j && j.active === chatId);
+        if (!ok) xlog("api/chat confirm " + i + " -> " + r.status);
+      } catch (e) { xlog("api/chat threw: " + e); }
+    }
+    if (!ok) {
+      chatId = prev.id; chatTitle = prev.title; chatDesc = prev.desc;
+      return switchFail(
+        "The bridge didn't confirm the switch to " + (c.title || c.key) + ".",
+        "api/chat set_active — check bridge.log for details",
+        () => switchChat({ key: c.id || c.key, id: c.id || c.key, title: c.title, desc: c.desc }));
+    }
   }
   resetChatView();
   setChatBtn();
-  showSwitching(chatTitle || chatId);
   setStatusText("On " + (chatTitle || chatId) + ".", 5);
   pollState();
 }
