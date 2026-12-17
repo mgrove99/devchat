@@ -512,7 +512,7 @@ micBtn.onclick = () => {
   wantListening = true;
   /* version + host tags prove which app.js and which origin the client
      actually loaded (PWA permission is per-origin). */
-  xlog("mic tap v28 standalone=" + STANDALONE_PWA + " host=" + location.host);
+  xlog("mic tap v29 standalone=" + STANDALONE_PWA + " host=" + location.host);
   if (navigator.permissions && navigator.permissions.query)
     navigator.permissions.query({ name: "microphone" }).then(
       (p) => xlog("mic permission state: " + p.state),
@@ -590,6 +590,12 @@ function openSheet(title, items, currentKey, render, onPick) {
   pickSheet.hidden = false;
 }
 pickSheet.onclick = (e) => { if (e.target === pickSheet) pickSheet.hidden = true; };
+/* Delegated ✕ handler — survives picker re-draws from the filter box.
+   stopPropagation keeps the tap from also selecting the row. */
+pickList.addEventListener("click", (e) => {
+  const x = e.target.closest(".chat-del");
+  if (x) { e.stopPropagation(); deleteChat(x.dataset.id); }
+});
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { pickSheet.hidden = true; closeComposer(); }
 });
@@ -727,6 +733,26 @@ function hideSwitching() {
   switchVeil.hidden = true;
 }
 
+async function deleteChat(id) {
+  xlog("chat delete: " + id);
+  await fetch("api/chat/delete", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  const r = await (await fetch("api/chats")).json();
+  chatCatalog = r.chats || [];
+  if (id === chatId) {
+    /* Deleted the chat we're viewing — adopt whatever the server made
+       active and repaint. */
+    chatId = r.active;
+    chatTitle = "";
+    chatDesc = "";
+    resetChatView();
+    pollState();
+  }
+  chatBtn.onclick(); // re-render the sheet so numbering shifts immediately
+}
+
 async function switchChat(c) {
   xlog("chat pick: " + c.key);
   if (c.key === "__new") {
@@ -765,17 +791,23 @@ chatBtn.onclick = () => {
       .concat([{ key: "__new", title: "＋ New chat" }]),
     chatId,
     /* Row = bold "Chat N" flowing straight into the subject on the same
-       line, bleeding onto line 2 — both lines carry the description. */
+       line, bleeding onto line 2 — both lines carry the description.
+       A small ✕ on the right closes that chat. */
     (c) =>
+      `<div class="chat-row-wrap">` +
       `<div class="chat-two-line"><b>${esc(c.title)}</b> — <span class="chat-two-desc">${esc(
         c.desc || (c.key === "__new" ? "Start a fresh conversation" : "Empty chat")
-      )}</span></div>`,
+      )}</span></div>` +
+      (c.key !== "__new"
+        ? `<span class="chat-del" data-id="${esc(c.key)}" title="Close chat">✕</span>`
+        : "") +
+      `</div>`,
     switchChat
   );
 };
 
 /* ---------- boot ---------- */
-xlog("app boot v28 standalone=" + STANDALONE_PWA + " host=" + location.host);
+xlog("app boot v29 standalone=" + STANDALONE_PWA + " host=" + location.host);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker

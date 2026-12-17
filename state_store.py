@@ -7,6 +7,7 @@ session_id / last_spoken keys are migrated into chat c1 on first load.
 
 import json
 import os
+import re
 import threading
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -101,9 +102,22 @@ def _chat_desc(c):
     return ""
 
 
+def _display_title(c, idx):
+    """Display name: custom-named chats keep their title; auto-named chats
+    show their position (Chat 1..N), so numbering stays contiguous as
+    chats are deleted. Internal ids (c1/c2/…) never change."""
+    t = (c.get("title") or "").strip()
+    if t and not re.match(r"^chat\s*\d+$", t, re.I):
+        return t
+    return "Chat %d" % (idx + 1)
+
+
 def chats_list():
     with _lock:
-        return [{"id": c["id"], "title": c["title"], "desc": _chat_desc(c)} for c in _load()["chats"]]
+        return [
+            {"id": c["id"], "title": _display_title(c, i), "desc": _chat_desc(c)}
+            for i, c in enumerate(_load()["chats"])
+        ]
 
 
 def append_msg(role, text, chat_id=None):
@@ -150,6 +164,26 @@ def set_active(chat_id):
     return get("active_chat")
 
 
+def delete_chat(chat_id):
+    """Close a chat. Deleting the only chat just wipes it clean (keeps the
+    slot); otherwise the neighbor takes over as active when needed."""
+    with _lock:
+        st = _load()
+        chats = st["chats"]
+        idx = next((i for i, c in enumerate(chats) if c["id"] == chat_id), None)
+        if idx is None:
+            return {"ok": False, "error": "no such chat"}
+        if len(chats) == 1:
+            chats[0].update(session_id=None, transcript=[], last_spoken="")
+        else:
+            del chats[idx]
+            if st["active_chat"] == chat_id:
+                st["active_chat"] = chats[min(idx, len(chats) - 1)]["id"]
+        active = st["active_chat"]
+    save()
+    return {"ok": True, "active": active}
+
+
 def clear_chat(chat_id=None):
     set_chat(chat_id, session_id=None, transcript=[], last_spoken="")
 
@@ -166,13 +200,17 @@ def snapshot(chat_id=None):
         st = _load()
         c = dict(_chat(chat_id))
         c["transcript"] = list(c["transcript"])
+        idx = next((i for i, x in enumerate(st["chats"]) if x["id"] == c["id"]), 0)
         return {
             "workspace": st["workspace"],
             "mode": st["mode"],
             "chat": c["id"],
-            "chat_title": c["title"],
+            "chat_title": _display_title(c, idx),
             "chat_desc": _chat_desc(c),
-            "chats": [{"id": x["id"], "title": x["title"], "desc": _chat_desc(x)} for x in st["chats"]],
+            "chats": [
+                {"id": x["id"], "title": _display_title(x, i), "desc": _chat_desc(x)}
+                for i, x in enumerate(st["chats"])
+            ],
             "active_chat": st["active_chat"],
             "session_id": c["session_id"],
             "transcript": c["transcript"],

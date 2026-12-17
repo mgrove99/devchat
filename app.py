@@ -338,6 +338,11 @@ def api_chat(body: ChatBody):
     return {"active": store.set_active(body.id)}
 
 
+@app.post("/api/chat/delete")
+def api_chat_delete(body: ChatBody):
+    return store.delete_chat(body.id)
+
+
 @app.post("/api/new")
 def api_new(chat: str = ""):
     store.clear_chat(chat or None)
