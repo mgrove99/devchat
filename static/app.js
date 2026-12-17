@@ -625,15 +625,15 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- text size (aA) — −/+ steps, persisted; chat + composer
    follow it via the --chatfs CSS var. */
-let chatFs = Math.min(1.6, Math.max(0.8, parseFloat(localStorage.getItem("dvb_fontfs")) || 1));
+let chatFs = Math.min(2, Math.max(0.5, parseFloat(localStorage.getItem("dvb_fontfs")) || 1));
 function applyFont() {
   document.documentElement.style.setProperty("--chatfs", chatFs.toFixed(2));
   fontVal.textContent = Math.round(chatFs * 100) + "%";
   localStorage.setItem("dvb_fontfs", chatFs.toFixed(2));
 }
 fontBtn.onclick = () => { fontSheet.hidden = false; };
-fontDown.onclick = () => { chatFs = Math.max(0.8, chatFs - 0.05); applyFont(); };
-fontUp.onclick = () => { chatFs = Math.min(1.6, chatFs + 0.05); applyFont(); };
+fontDown.onclick = () => { chatFs = Math.max(0.5, chatFs - 0.05); applyFont(); };
+fontUp.onclick = () => { chatFs = Math.min(2, chatFs + 0.05); applyFont(); };
 fontDone.onclick = () => { fontSheet.hidden = true; };
 fontSheet.onclick = (e) => { if (e.target === fontSheet) fontSheet.hidden = true; };
 applyFont();
