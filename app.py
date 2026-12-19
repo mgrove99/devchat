@@ -308,13 +308,17 @@ def api_job(jid: str):
 
 
 @app.post("/api/stop")
-def api_stop():
-    """Stop every queued/running turn — the phone's one panic button."""
+def api_stop(chat: str = ""):
+    """Stop queued/running turns — every chat (the panic button), or one
+    chat via ?chat=<id> for the send button's per-chat stop morph.
+    Chatless jobs count as every chat's, matching the client's micHold."""
+    scope = chat or None
     with _jobs_lock:
         pending = [
             jid
             for jid, job in _jobs.items()
             if job["status"] in ("queued", "running")
+            and (scope is None or not job.get("chat") or job.get("chat") == scope)
         ]
     stopped = 0
     stopped_chats = set()
@@ -335,7 +339,7 @@ def api_stop():
     for cid in stopped_chats:
         if cid:
             store.append_msg("devin", "■ Stopped.", cid)
-    return {"stopped": stopped}
+    return {"stopped": stopped, "chat": scope}
 
 
 @app.get("/api/modes")

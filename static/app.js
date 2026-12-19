@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "70";
+const APP_VERSION = "71";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -916,7 +916,7 @@ function paintSendButtons() {
   for (const b of [sendBtn, composerSend]) {
     b.textContent = stop ? "■" : "↑";
     b.classList.toggle("stop", stop);
-    b.title = stop ? "Stop Devin" : "Send";
+    b.title = stop ? "Stop this chat's Devin work" : "Send";
   }
 }
 
@@ -1004,17 +1004,25 @@ micBtn.onclick = () => {
   openComposer();
 };
 
-/* One stop path shared by the ■ Stop button and the send button's stop
-   morph — always POSTs (idempotent), never a silent no-op. */
-async function stopDevin() {
+/* One stop path shared by ■ Stop all and the send button's stop morph.
+   scopeChat narrows it to that chat's jobs (the morph); omitted = every
+   queued/running turn — the panic path. Always POSTs (idempotent),
+   never a silent no-op. */
+async function stopDevin(scopeChat) {
   speechSynthesis.cancel();
   /* Always POST — api/stop is idempotent (stopped:0 when idle), and a tap
      must never be a silent no-op even if the client state is stale. */
   setStatusText("Stopping Devin…");
   try {
-    const r = await fetch("api/stop", { method: "POST" });
+    const url = scopeChat
+      ? "api/stop?chat=" + encodeURIComponent(scopeChat)
+      : "api/stop";
+    const r = await fetch(url, { method: "POST" });
     const j = await r.json().catch(() => ({}));
-    setStatusText(j.stopped ? "Stopped." : "Nothing running to stop.");
+    setStatusText(
+      j.stopped
+        ? j.chat ? "Stopped this chat." : "Stopped everything."
+        : "Nothing running to stop.");
   } catch (_) {
     setStatusText("Could not reach the bridge to stop Devin.");
   }
@@ -1022,7 +1030,7 @@ async function stopDevin() {
   afterSpeech();
 }
 
-sendBtn.onclick = () => (micHold ? stopDevin() : send(draft.value));
+sendBtn.onclick = () => (micHold ? stopDevin(chatId) : send(draft.value));
 draft.addEventListener("keydown", (e) => { if (e.key === "Enter") send(draft.value); });
 /* Tapping the field (or starting the mic) opens the big composer so a
    whole spoken statement is visible, not just one line. */
@@ -1044,7 +1052,7 @@ composerClear.onclick = () => {
 };
 composerMic.onclick = () => micBtn.onclick();
 composerSend.onclick = () => {
-  if (micHold) return stopDevin();
+  if (micHold) return stopDevin(chatId);
   draft.value = composerText.value;
   send(draft.value);
 };
@@ -1064,7 +1072,9 @@ muteBtn.onclick = () => {
 paintMute();
 paintSendButtons();
 
-stopSpeakBtn.onclick = stopDevin;
+/* Wrapped, not bare — onclick would hand the MouseEvent to stopDevin as
+   scopeChat and turn the panic button into a broken chat-scoped stop. */
+stopSpeakBtn.onclick = () => stopDevin();
 replayBtn.onclick = () => { if (lastSpoken) speak(lastSpoken); };
 
 /* re-mic persists like mute/font/width — your hands-free preference is
