@@ -167,11 +167,20 @@ body { display: flex; flex-direction: column; }
   scrollbar-width: none;
 }
 .chat::-webkit-scrollbar { display: none; }
-/* Custom always-on rail in the chat's right gutter — thumb position
-   and drag are driven by app.js. touch-action:none keeps thumb drags
-   from turning into chat scrolls. */
+/* Custom always-on rails — position:fixed so they stay glued to the
+   screen edges: the page pans sideways in wide-chat mode and an
+   absolute rail would slide off with it. top/bottom/left are set by
+   placeRails() in app.js to hug the chat area exactly. touch-action:
+   none keeps thumb drags from turning into chat scrolls. */
 .chat-rail {
-  position: absolute; top: 0; right: 0; bottom: 0; width: 10px;
+  position: fixed; top: 0; bottom: 0; right: 0; width: 10px;
+  touch-action: none;
+}
+/* Horizontal twin — wide-chat mode makes the page the horizontal
+   scroller, so this rail syncs to the body/document scroller. Stops
+   10px short of the right edge so it never overlaps the vertical rail. */
+.chat-rail-x {
+  position: fixed; left: 0; right: 10px; bottom: 0; height: 10px;
   touch-action: none;
 }
 #chatThumb {
@@ -179,9 +188,11 @@ body { display: flex; flex-direction: column; }
   border-radius: 5px; background: var(--accent); opacity: .85;
 }
 #chatThumb:active { background: var(--txt); }
-/* Wide-chat pan mode (>100%) slides text under the rail zone — hide
-   it there; the extra right padding still applies either way. */
-.chat-wrap.wide .chat-rail { display: none; }
+#chatThumbX {
+  position: absolute; top: 1px; bottom: 1px; left: 0; min-width: 30px;
+  border-radius: 5px; background: var(--accent); opacity: .85;
+}
+#chatThumbX:active { background: var(--txt); }
 /* Chat text scales with --chatfs (the aA stepper) — composer follows.
    Bubbles use nearly the full column — mobile width is precious. */
 .msg { max-width: 98%; padding: 9px 10px; border-radius: 14px; line-height: 1.45; font-size: calc(15px * var(--chatfs, 1)); }

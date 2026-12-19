@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "73";
+const APP_VERSION = "74";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -26,7 +26,9 @@ const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn"), remicChk = $("remicChk");
-const chatWrap = $("chatWrap"), chatRail = $("chatRail"), chatThumb = $("chatThumb");
+const chatWrap = $("chatWrap");
+const chatRail = $("chatRail"), chatThumb = $("chatThumb");
+const chatRailX = $("chatRailX"), chatThumbX = $("chatThumbX");
 
 let seenIds = new Set();
 let lastSpoken = "";
@@ -1125,6 +1127,82 @@ chatRail.addEventListener("pointerdown", (e) => {
 });
 updateChatRail();
 
+/* Horizontal twin: wide-chat mode makes the PAGE the horizontal
+   scroller (chat is --chatw wide and overflows the wrap), so this rail
+   syncs to the document/body scroller, pinned at the chat's bottom
+   edge. Same deal — always on, draggable, tap-track jumps. */
+function xScroller() {
+  /* body carries overflow-x:auto here (overflow-y:hidden forces the
+     other axis to auto), so it — not documentElement — is usually the
+     real horizontal scroller. Pick whichever actually overflows. */
+  const b = document.body;
+  if (b && b.scrollWidth - b.clientWidth > 4) return b;
+  return document.scrollingElement || document.documentElement;
+}
+function updateRailX() {
+  const se = xScroller();
+  const over = se.scrollWidth - se.clientWidth;
+  const show = over > 4;
+  chatThumbX.style.display = show ? "" : "none";
+  if (!show) return;
+  const trackW = chatRailX.clientWidth;
+  const tw = Math.max(30, Math.round(trackW * se.clientWidth / se.scrollWidth));
+  chatThumbX.style.width = tw + "px";
+  const max = Math.max(1, trackW - tw);
+  chatThumbX.style.transform = "translateX(" + ((se.scrollLeft / over) * max) + "px";
+}
+/* Capture phase — viewport scrolls don't bubble. */
+document.addEventListener("scroll", updateRailX, true);
+window.addEventListener("resize", updateRailX);
+
+let railDragX = null;
+chatThumbX.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  chatThumbX.setPointerCapture(e.pointerId);
+  const se = xScroller();
+  railDragX = {
+    x: e.clientX, left: se.scrollLeft,
+    k: (se.scrollWidth - se.clientWidth) /
+       Math.max(1, chatRailX.clientWidth - chatThumbX.offsetWidth),
+  };
+});
+chatThumbX.addEventListener("pointermove", (e) => {
+  if (railDragX) {
+    const se = xScroller();
+    se.scrollLeft = railDragX.left + (e.clientX - railDragX.x) * railDragX.k;
+  }
+});
+const railDragXEnd = () => { railDragX = null; };
+chatThumbX.addEventListener("pointerup", railDragXEnd);
+chatThumbX.addEventListener("pointercancel", railDragXEnd);
+chatRailX.addEventListener("pointerdown", (e) => {
+  if (e.target !== chatRailX) return;
+  const r = chatRailX.getBoundingClientRect();
+  const se = xScroller();
+  se.scrollLeft = ((e.clientX - r.left) / r.width) * (se.scrollWidth - se.clientWidth);
+});
+updateRailX();
+
+/* The rails are position:fixed so wide-chat panning can't slide them
+   off-screen — but fixed means they must be told where the chat area
+   starts/ends. Recompute whenever the wrap's box could move: resize,
+   keyboard (visualViewport), and any wrap resize (status bar toggles,
+   font/width steps change content height). */
+function placeRails() {
+  const r = chatWrap.getBoundingClientRect();
+  const bottom = Math.max(0, window.innerHeight - r.bottom);
+  chatRail.style.top = r.top + "px";
+  chatRail.style.bottom = bottom + "px";
+  chatRailX.style.bottom = bottom + "px";
+  /* Track height just changed — re-derive thumb size/position. */
+  updateChatRail();
+  updateRailX();
+}
+new ResizeObserver(placeRails).observe(chatWrap);
+window.addEventListener("resize", placeRails);
+if (window.visualViewport) visualViewport.addEventListener("resize", placeRails);
+placeRails();
+
 /* re-mic persists like mute/font/width — your hands-free preference is
    a setting, not a per-session thing. Default on. */
 remicChk.checked = localStorage.getItem("dvb_remic") !== "off";
@@ -1227,14 +1305,14 @@ function applyFont() {
   fontVal.textContent = Math.round(chatFs * 100) + "%";
   localStorage.setItem("dvb_fontfs", chatFs.toFixed(2));
   updateChatRail();
+  updateRailX();
 }
 function applyWidth() {
   document.documentElement.style.setProperty("--chatw", chatW + "%");
-  /* Wide-chat pan mode slides text under the rail zone — hide it. */
-  chatWrap.classList.toggle("wide", chatW > 100);
   wVal.textContent = chatW + "%";
   localStorage.setItem("dvb_chatw", chatW);
   updateChatRail();
+  updateRailX();
 }
 menuBtn.onclick = () => { menuSheet.hidden = false; };
 fontDown.onclick = () => { chatFs = Math.max(0.5, chatFs - 0.05); applyFont(); };
