@@ -262,21 +262,24 @@ body { display: flex; flex-direction: column; }
   padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
 }
 .draft-row { display: flex; gap: 8px; }
+/* Draft field is just a launcher — tapping it opens the composer sheet,
+   so it stays a slim button-sized bar. The mic below is the big one. */
 #draft {
   flex: 1; background: var(--panel-2); color: var(--txt);
-  border: 1px solid var(--line); border-radius: 12px;
-  padding: 12px; font-size: 16px;
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; font-size: 14px;
 }
 #draft.listening { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(79,157,255,.25); }
 
 .controls { display: flex; gap: 6px; margin-top: 5px; align-items: stretch; }
+/* Start listening is the primary dock action — biggest, tallest target. */
 .mic-btn {
-  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
-  border: none; border-radius: 10px; padding: 5px;
+  flex: 1.5; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: none; border-radius: 12px; padding: 10px 5px; min-height: 48px;
   background: var(--panel-2); color: var(--txt);
-  font-size: 13px; font-weight: 700;
+  font-size: 15px; font-weight: 700;
 }
-.mic-btn .mic-ico { font-size: 16px; }
+.mic-btn .mic-ico { font-size: 20px; }
 .mic-btn.on { background: var(--bad); color: #1a0505; }
 .mic-btn.on .mic-ico { animation: pulse 1s infinite; }
 /* "Finishing transcript" — stop() was tapped, last words still flushing in. */
@@ -287,7 +290,7 @@ body { display: flex; flex-direction: column; }
   border-radius: 50%; animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.side-btns { flex: 1.5; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.side-btns { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
 .mini-btn {
   background: var(--panel-2); color: var(--txt); border: 1px solid var(--line);
   border-radius: 8px; font-size: 11px; padding: 4px 4px; font-weight: 600;
@@ -302,10 +305,10 @@ body { display: flex; flex-direction: column; }
 /* Dock send — a real square accent button the size of the text row,
    not a thin mini-btn. Up-arrow glyph; .stop morph stays red. */
 #sendBtn {
-  flex: none; width: 46px; align-self: stretch;
+  flex: none; width: 38px; align-self: stretch;
   background: var(--accent); color: #06121f;
-  border: 1px solid var(--accent); border-radius: 12px;
-  font-size: 22px; font-weight: 800; line-height: 1;
+  border: 1px solid var(--accent); border-radius: 10px;
+  font-size: 18px; font-weight: 800; line-height: 1;
 }
 #sendBtn.stop { background: var(--bad); border-color: var(--bad); color: #1a0505; }
 /* Composer send arrow gets the same presence inside its wide button. */
