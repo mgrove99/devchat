@@ -45,6 +45,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import devin_runner as runner
+import devin_usage as usage
 import state_store as store
 import turn_control
 
@@ -258,6 +259,16 @@ def api_state(chat: str = ""):
         pending=_pending_jobs(),
     )
     return snap
+
+
+@app.get("/api/usage")
+def api_usage(fresh: int = 0):
+    """Account quota/plan for the corner pill + Usage info sheet.
+    ?fresh=1 bypasses the 60s cache (sheet open / manual refresh)."""
+    try:
+        return usage.get_usage(force=bool(fresh))
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
 
 
 @app.get("/api/workspaces")

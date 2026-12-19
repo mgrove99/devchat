@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "80";
+const APP_VERSION = "81";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -31,7 +31,10 @@ const sbDimVal = $("sbDimVal"), sbDimUp = $("sbDimUp");
 const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
-const replayBtn = $("replayBtn"), remicChk = $("remicChk");
+const replayBtn = $("replayBtn");
+const remicBtn = $("remicBtn"), usageBtn = $("usageBtn");
+const usagePill = $("usagePill"), usageSheet = $("usageSheet");
+const usageLive = $("usageLive"), usagePick = $("usagePick"), usageDone = $("usageDone");
 const chatWrap = $("chatWrap");
 const chatRail = $("chatRail"), chatThumb = $("chatThumb");
 const chatRailX = $("chatRailX"), chatThumbX = $("chatThumbX");
@@ -47,6 +50,9 @@ let rec = null;
    reset the choice on every reload (and pull-to-refresh IS a reload), so
    the phone "unmuted itself" whenever the page got reloaded. */
 let voiceOn = localStorage.getItem("dvb_voice") === "on";
+/* re-mic after reply — same persisted pref as before, now a Settings
+   toggle button instead of a dock checkbox. Default on. */
+let remic = localStorage.getItem("dvb_remic") !== "off";
 let lastStatus = {};
 /* Live activity trail: which job the chat lines belong to + the signature
    of the last line appended (a new line lands only when it changes). */
@@ -545,7 +551,7 @@ async function send(text, flushed) {
        fires the whole thing. (Covers the voice trigger too: its text is
        draft-minus-trigger, which the box no longer shows.) */
     if (rec) rec.base = text + " ";
-    if (remicChk.checked) {
+    if (remic) {
       clearTimeout(startTimer);
       restartPending = false;
       /* The session is ending — show "Finishing transcript…", not
@@ -738,7 +744,7 @@ function speak(text) {
 }
 
 function afterSpeech() {
-  if (wantListening && remicChk.checked) startMic();
+  if (wantListening && remic) startMic();
 }
 
 /* ---------- speech in ---------- */
@@ -873,7 +879,7 @@ function beginRecognition(SR) {
         else restartPending = false;
         paintMicUI();
       }, 100);
-    } else if (wantListening && !remicChk.checked) {
+    } else if (wantListening && !remic) {
       /* armed but no re-mic after reply — this was the last session. */
       wantListening = false;
     }
@@ -1268,12 +1274,17 @@ function saveSb() {
 }
 applySbMode();
 
-/* re-mic persists like mute/font/width — your hands-free preference is
-   a setting, not a per-session thing. Default on. */
-remicChk.checked = localStorage.getItem("dvb_remic") !== "off";
-remicChk.addEventListener("change", () => {
-  localStorage.setItem("dvb_remic", remicChk.checked ? "on" : "off");
-});
+/* re-mic toggle lives in Settings now — highlighted = on. */
+function paintRemic() {
+  remicBtn.classList.toggle("on", remic);
+  remicBtn.textContent = remic ? "Re-mic after reply — On" : "Re-mic after reply — Off";
+}
+remicBtn.onclick = () => {
+  remic = !remic;
+  localStorage.setItem("dvb_remic", remic ? "on" : "off");
+  paintRemic();
+};
+paintRemic();
 
 /* Two chats can be open in separate windows — only the one in front may
    use the mic or make sound. Going hidden: drop any session (wantListening
@@ -1339,7 +1350,8 @@ pickList.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     pickSheet.hidden = true; menuSheet.hidden = true;
-    probSheet.hidden = true; sbSheet.hidden = true; closeComposer();
+    probSheet.hidden = true; sbSheet.hidden = true; usageSheet.hidden = true;
+    closeComposer();
   }
 });
 
@@ -1712,6 +1724,178 @@ chatBtn.onclick = () => {
     switchChat
   );
 };
+
+/* ---------- usage info — account quota from /api/usage (same
+   GetUserStatus call the CLI's /usage panel makes). The corner pill
+   shows whatever the user picked in the Usage info sheet; the sheet
+   shows the full breakdown plus the "Show in corner" picker. */
+const USAGE_METRICS = [
+  { key: "day",       label: "Day quota left",    hint: "Percent of today's Devin quota remaining" },
+  { key: "week",      label: "Week quota left",   hint: "Percent of this week's Devin quota remaining" },
+  { key: "dayreset",  label: "Day reset in",      hint: "Countdown to the daily quota reset" },
+  { key: "weekreset", label: "Week reset in",     hint: "Countdown to the weekly quota reset" },
+  { key: "plan",      label: "Plan",              hint: "Your Devin plan name" },
+  { key: "renew",     label: "Renews",            hint: "Billing cycle renewal date" },
+  { key: "overage",   label: "On-demand balance", hint: "Prepaid on-demand credit balance" },
+];
+let usageShow = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem("dvb_usageshow"));
+    return Array.isArray(v) ? v.filter((k) => USAGE_METRICS.some((m) => m.key === k)) : ["day", "week"];
+  } catch (_) { return ["day", "week"]; }
+})();
+let usageData = null, usageErr = "";
+
+function saveUsageShow() {
+  localStorage.setItem("dvb_usageshow", JSON.stringify(usageShow));
+}
+
+/* unix seconds → "45m" / "4h 12m" / "2d 3h" / "now" */
+function fmtReset(ts) {
+  if (!ts) return "—";
+  const s = Math.max(0, Math.round(ts - Date.now() / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) {
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h + "h" + (m ? " " + m + "m" : "");
+  }
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600);
+  return d + "d" + (h ? " " + h + "h" : "");
+}
+
+function fmtDay(ts) {
+  if (!ts) return "—";
+  return new Date(ts * 1000).toLocaleDateString(undefined,
+    { month: "short", day: "numeric", year: "numeric" });
+}
+
+function fmtMoney(usd) {
+  if (usd == null) return "—";
+  const v = Math.abs(usd) < 0.005 ? 0 : usd;
+  return (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2);
+}
+
+function usageChipText(key) {
+  const u = usageData || {};
+  switch (key) {
+    case "day":       return u.day_pct == null ? "D —" : "D " + u.day_pct + "%";
+    case "week":      return u.week_pct == null ? "W —" : "W " + u.week_pct + "%";
+    case "dayreset":  return "↻ " + fmtReset(u.day_reset);
+    case "weekreset": return "↻ " + fmtReset(u.week_reset);
+    case "plan":      return u.plan || "Plan";
+    case "renew":     return u.plan_end ? fmtDay(u.plan_end) : "Renews —";
+    case "overage":   return fmtMoney(u.overage_usd);
+    default:          return "";
+  }
+}
+
+function paintUsagePill() {
+  if (!usageShow.length) {
+    usagePill.hidden = true;
+    usagePill.textContent = "";
+    return;
+  }
+  usagePill.hidden = false;
+  usagePill.textContent = usageShow.map(usageChipText).join(" · ");
+  /* Quota pills go amber under 20% left, red under 5%. */
+  const vals = [];
+  if (usageData) {
+    if (usageShow.includes("day") && usageData.day_pct != null) vals.push(usageData.day_pct);
+    if (usageShow.includes("week") && usageData.week_pct != null) vals.push(usageData.week_pct);
+  }
+  const min = vals.length ? Math.min.apply(null, vals) : 100;
+  usagePill.classList.toggle("low", min <= 20 && min > 5);
+  usagePill.classList.toggle("crit", min <= 5);
+}
+
+function usageBar(pct) {
+  if (pct == null) return "";
+  const cls = pct <= 5 ? "crit" : pct <= 20 ? "low" : "";
+  return `<div class="usage-bar"><i class="${cls}" style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
+}
+
+function paintUsageLive() {
+  if (usageErr) {
+    usageLive.innerHTML = `<div class="usage-err">Couldn't load usage — ${esc(usageErr)}</div>`;
+    return;
+  }
+  const u = usageData;
+  if (!u) { usageLive.innerHTML = `<div class="usage-err">Loading…</div>`; return; }
+  const quotaRow = (label, pct, reset) =>
+    `<div class="usage-line">` +
+    `<div class="usage-line-top"><b>${label}</b>` +
+    `<span class="u-val">${pct == null ? "—" : pct + "% left"}</span></div>` +
+    usageBar(pct) +
+    `<div class="usage-sub">resets in ${fmtReset(reset)}</div></div>`;
+  const planSub =
+    (u.plan_start && u.plan_end
+      ? "cycle " + fmtDay(u.plan_start) + " → " + fmtDay(u.plan_end)
+      : (u.plan_end ? "renews " + fmtDay(u.plan_end) : "")) +
+    (u.org ? (u.plan_end || u.plan_start ? " · " : "") + esc(u.org) : "");
+  usageLive.innerHTML =
+    quotaRow("Day quota", u.day_pct, u.day_reset) +
+    quotaRow("Week quota", u.week_pct, u.week_reset) +
+    `<div class="usage-line"><div class="usage-line-top"><b>Plan</b>` +
+    `<span class="u-val">${esc(u.plan || "—")}</span></div>` +
+    `<div class="usage-sub">${planSub}</div></div>` +
+    `<div class="usage-line"><div class="usage-line-top"><b>On-demand balance</b>` +
+    `<span class="u-val">${fmtMoney(u.overage_usd)}</span></div></div>` +
+    `<a class="usage-manage" href="${escAttr(u.manage_url || "https://app.devin.ai/settings/usage")}" ` +
+    `target="_blank" rel="noopener">Manage usage on app.devin.ai ↗</a>`;
+}
+
+function paintUsagePick() {
+  usagePick.innerHTML = "";
+  USAGE_METRICS.forEach((m) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "mini-btn sb-mode" + (usageShow.includes(m.key) ? " on" : "");
+    b.textContent = m.label;
+    b.title = m.hint;
+    b.onclick = () => {
+      usageShow = usageShow.includes(m.key)
+        ? usageShow.filter((k) => k !== m.key)
+        : usageShow.concat(m.key);
+      saveUsageShow();
+      paintUsagePick();
+      paintUsagePill();
+    };
+    usagePick.appendChild(b);
+  });
+}
+
+async function loadUsage(fresh) {
+  try {
+    const r = await fetch("api/usage" + (fresh ? "?fresh=1" : ""));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    if (j && j.ok) { usageData = j; usageErr = ""; }
+    else usageErr = (j && j.error) || "no data";
+  } catch (e) {
+    usageErr = String((e && e.message) || e);
+  }
+  paintUsagePill();
+  paintUsageLive();
+}
+
+function openUsageSheet() {
+  paintUsagePick();
+  paintUsageLive();
+  usageSheet.hidden = false;
+  loadUsage(true);
+}
+usageBtn.onclick = () => { menuSheet.hidden = true; openUsageSheet(); };
+usageDone.onclick = () => { usageSheet.hidden = true; };
+usageSheet.onclick = (e) => { if (e.target === usageSheet) usageSheet.hidden = true; };
+usagePill.onclick = openUsageSheet;
+/* Refresh the pill + an open sheet once a minute — the bridge caches
+   upstream for 60s anyway, so this is one account call per minute. */
+setInterval(() => {
+  if (!usageSheet.hidden || !usagePill.hidden) loadUsage();
+}, 60000);
+loadUsage();
+paintUsagePick();
 
 /* ---------- boot ---------- */
 $("aboutVer").textContent = "v" + APP_VERSION;

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=69" />
+  <link rel="stylesheet" href="static/style.css?v=70" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -47,9 +47,9 @@
         <button id="muteBtn" class="mini-btn" type="button" aria-pressed="true">🔇 Muted</button>
         <button id="stopSpeakBtn" class="mini-btn" type="button" title="Stop speech and cancel ALL Devin work in every chat">■ Stop all</button>
         <button id="replayBtn" class="mini-btn" type="button">⟳ Replay</button>
-        <label class="remic"><input id="remicChk" type="checkbox" checked /> re-mic after reply</label>
       </div>
     </div>
+    <div class="usage-row"><button id="usagePill" class="usage-pill" type="button" hidden></button></div>
   </footer>
 
   <div id="composerSheet" class="composer-veil" hidden>
@@ -102,14 +102,20 @@
         <button id="wUp" class="mini-btn font-step" type="button">+</button>
       </div>
       <div class="menu-item">
+        <span class="menu-ico">🎙</span>
+        <button id="remicBtn" class="mini-btn menu-act" type="button">Re-mic after reply</button>
+      </div>
+      <div class="menu-item">
         <span class="menu-ico">🩺</span>
-        <span class="menu-lab">What's happening</span>
-        <button id="probBtn" class="mini-btn font-step prob-open" type="button">Open</button>
+        <button id="probBtn" class="mini-btn menu-act" type="button">What's happening</button>
       </div>
       <div class="menu-item">
         <span class="menu-ico">≣</span>
-        <span class="menu-lab">Scrollbars</span>
-        <button id="sbBtn" class="mini-btn font-step prob-open" type="button">Open</button>
+        <button id="sbBtn" class="mini-btn menu-act" type="button">Scrollbars</button>
+      </div>
+      <div class="menu-item">
+        <span class="menu-ico">◔</span>
+        <button id="usageBtn" class="mini-btn menu-act" type="button">Usage info</button>
       </div>
       <div class="about-box">
         <img class="about-logo" src="static/devchat-wordmark.png?v=2" alt="DevChat logo" />
@@ -163,6 +169,16 @@
     </div>
   </div>
 
+  <div id="usageSheet" class="sheet-veil" hidden>
+    <div class="sheet" role="dialog" aria-label="Usage info">
+      <div class="sheet-title">Usage info<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
+      <div id="usageLive" class="usage-live"></div>
+      <div class="usage-pick-label">Show in corner</div>
+      <div id="usagePick" class="usage-pick"></div>
+      <button id="usageDone" class="mini-btn font-done" type="button">Done</button>
+    </div>
+  </div>
+
   <div id="pickSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="Choose">
       <div class="sheet-title"><span id="pickTitle"></span><button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
@@ -171,7 +187,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=80"></script>
+  <script src="static/app.js?v=81"></script>
   <script src="static/pull-refresh.js?v=18"></script>
 </body>
 </html>
