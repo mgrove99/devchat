@@ -262,6 +262,8 @@ body { display: flex; flex-direction: column; }
 .mini-btn.on { background: var(--bad); color: #1a0505; border-color: var(--bad); }
 /* Composer mic flushing its last words — same amber cue as the dock mic. */
 .mini-btn.finishing { background: var(--warn); color: #1a1205; border-color: var(--warn); }
+/* Send button's stop morph — red while this chat's turn is queued/running. */
+.mini-btn.stop { background: var(--bad); color: #1a0505; border-color: var(--bad); font-size: 14px; line-height: 1; }
 .mini-btn.finishing::after {
   content: ""; display: inline-block; width: 11px; height: 11px;
   margin-left: 5px; vertical-align: -1px;

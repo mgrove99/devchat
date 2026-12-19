@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "67";
+const APP_VERSION = "68";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -906,6 +906,19 @@ function tryStart() {
    (onstart fired, session live) or restartPending (between auto-restart
    sessions — still effectively listening). Armed but cold shows
    "Starting mic…", or "Mic paused" while Devin works. */
+/* Devin-Desktop style: the send button is an up-arrow that morphs into
+   a stop button while THIS chat has a queued/running turn (micHold) —
+   tapping it runs the exact same stop path as the ■ Stop button.
+   Other chats' work doesn't morph it: their jobs just queue behind. */
+function paintSendButtons() {
+  const stop = micHold;
+  for (const b of [sendBtn, composerSend]) {
+    b.textContent = stop ? "■" : "↑";
+    b.classList.toggle("stop", stop);
+    b.title = stop ? "Stop Devin" : "Send";
+  }
+}
+
 function paintMicUI() {
   const hot = listening || restartPending;
   micBtn.classList.toggle("on", hot);
@@ -921,6 +934,7 @@ function paintMicUI() {
   draft.classList.toggle("listening", hot);
   draft.placeholder = hot ? "Listening… say “send it” to send" : "Speak or type…";
   paintComposerState();
+  paintSendButtons();
 }
 
 function stopMic() {
@@ -989,14 +1003,36 @@ micBtn.onclick = () => {
   openComposer();
 };
 
-sendBtn.onclick = () => send(draft.value);
+/* One stop path shared by the ■ Stop button and the send button's stop
+   morph — always POSTs (idempotent), never a silent no-op. */
+async function stopDevin() {
+  speechSynthesis.cancel();
+  /* Always POST — api/stop is idempotent (stopped:0 when idle), and a tap
+     must never be a silent no-op even if the client state is stale. */
+  setStatusText("Stopping Devin…");
+  try {
+    const r = await fetch("api/stop", { method: "POST" });
+    const j = await r.json().catch(() => ({}));
+    setStatusText(j.stopped ? "Stopped." : "Nothing running to stop.");
+  } catch (_) {
+    setStatusText("Could not reach the bridge to stop Devin.");
+  }
+  pollState();
+  afterSpeech();
+}
+
+sendBtn.onclick = () => (micHold ? stopDevin() : send(draft.value));
 draft.addEventListener("keydown", (e) => { if (e.key === "Enter") send(draft.value); });
 /* Tapping the field (or starting the mic) opens the big composer so a
    whole spoken statement is visible, not just one line. */
 draft.addEventListener("focus", () => openComposer(true));
 composerDone.onclick = closeComposer;
 composerMic.onclick = () => micBtn.onclick();
-composerSend.onclick = () => { draft.value = composerText.value; send(draft.value); };
+composerSend.onclick = () => {
+  if (micHold) return stopDevin();
+  draft.value = composerText.value;
+  send(draft.value);
+};
 composerText.addEventListener("input", () => { draft.value = composerText.value; });
 composerSheet.onclick = (e) => { if (e.target === composerSheet) closeComposer(); };
 
@@ -1011,22 +1047,9 @@ muteBtn.onclick = () => {
   if (!voiceOn) speechSynthesis.cancel();
 };
 paintMute();
+paintSendButtons();
 
-stopSpeakBtn.onclick = async () => {
-  speechSynthesis.cancel();
-  /* Always POST — api/stop is idempotent (stopped:0 when idle), and a tap
-     must never be a silent no-op even if the client state is stale. */
-  setStatusText("Stopping Devin…");
-  try {
-    const r = await fetch("api/stop", { method: "POST" });
-    const j = await r.json().catch(() => ({}));
-    setStatusText(j.stopped ? "Stopped." : "Nothing running to stop.");
-  } catch (_) {
-    setStatusText("Could not reach the bridge to stop Devin.");
-  }
-  pollState();
-  afterSpeech();
-};
+stopSpeakBtn.onclick = stopDevin;
 replayBtn.onclick = () => { if (lastSpoken) speak(lastSpoken); };
 
 /* re-mic persists like mute/font/width — your hands-free preference is
