@@ -370,6 +370,8 @@ body { display: flex; flex-direction: column; }
   color: var(--accent); font-size: 12px; font-weight: 700;
   text-decoration: none;
 }
+/* Chime sound sheet — small Save button; rows reuse .pick-row/.sel. */
+.chime-save { display: block; margin: 8px 0 0 auto; padding: 7px 18px; font-size: 12.5px; }
 
 /* ---------- picker sheet ---------- */
 .sheet-veil {

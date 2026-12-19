@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "83";
+const APP_VERSION = "84";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -34,6 +34,8 @@ const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn");
 const remicBtn = $("remicBtn"), usageBtn = $("usageBtn");
 const chimeBtn = $("chimeBtn"), chimeTest = $("chimeTest");
+const chimeSoundBtn = $("chimeSoundBtn"), chimeSheet = $("chimeSheet");
+const chimeList = $("chimeList"), chimeSave = $("chimeSave");
 const usagePill = $("usagePill"), usageSheet = $("usageSheet");
 const usageLive = $("usageLive"), usagePick = $("usagePick"), usageDone = $("usageDone");
 const chatWrap = $("chatWrap");
@@ -57,6 +59,7 @@ let remic = localStorage.getItem("dvb_remic") !== "off";
 /* Done chime — audible "Devin finished" cue, independent of voice mute.
    Default on; persists like the other prefs. */
 let chimeOn = localStorage.getItem("dvb_chime") !== "off";
+let chimeSound = localStorage.getItem("dvb_chime_sound") || "classic";
 /* Chat id whose pending work we're watching for the done-chime, plus a
    short suppression window so a manual ■ Stop doesn't chime. */
 let chimeHoldChat = null;
@@ -686,26 +689,76 @@ function flushBeep() {
   } catch (_) {}
 }
 
-/* "Done" chime — two soft sine notes on the shared beep AudioContext,
-   so it plays even when voice output is muted. */
-function playDoneChime() {
+/* Chime sound catalog — every tone is synthesized on the shared beep
+   AudioContext (no system/phone sounds), so previews work anywhere.
+   Note tuple: [freq Hz, start offset s, dur s, waveform, peak gain,
+   optional end freq for a pitch slide]. */
+const CHIME_SOUNDS = [
+  { key: "classic", name: "Classic",
+    hint: "Two soft notes — the original",
+    notes: [[659.25, 0, .4, "sine", .18], [880, .14, .4, "sine", .18]] },
+  { key: "rise", name: "Rise",
+    hint: "Bright ascending arpeggio",
+    notes: [[523.25, 0, .3, "triangle", .16], [659.25, .09, .3, "triangle", .16],
+            [783.99, .18, .38, "triangle", .16]] },
+  { key: "bell", name: "Bell",
+    hint: "One warm bell tone",
+    notes: [[987.77, 0, .9, "sine", .2], [1975.5, 0, .5, "sine", .05]] },
+  { key: "marimba", name: "Marimba",
+    hint: "Quick wooden notes",
+    notes: [[523.25, 0, .14, "triangle", .2], [659.25, .08, .14, "triangle", .2],
+            [783.99, .16, .2, "triangle", .2]] },
+  { key: "blip", name: "Blip",
+    hint: "Two short notification pips",
+    notes: [[987.77, 0, .12, "sine", .2], [987.77, .18, .12, "sine", .2]] },
+  { key: "fanfare", name: "Fanfare",
+    hint: "Four-note victory run",
+    notes: [[523.25, 0, .22, "triangle", .17], [659.25, .11, .22, "triangle", .17],
+            [783.99, .22, .22, "triangle", .17], [1046.5, .33, .5, "triangle", .17]] },
+  { key: "downward", name: "Downward",
+    hint: "Gentle two-note descent",
+    notes: [[880, 0, .45, "sine", .18], [659.25, .16, .5, "sine", .18]] },
+  { key: "bubble", name: "Bubble",
+    hint: "Playful rising chirp",
+    notes: [[659.25, 0, .16, "sine", .2, 1318.5], [1318.5, .18, .16, "sine", .2, 659.25]] },
+  { key: "knock", name: "Knock",
+    hint: "Two soft woodblock taps",
+    notes: [[196, 0, .07, "triangle", .3], [196, .13, .09, "triangle", .3]] },
+  { key: "sparkle", name: "Sparkle",
+    hint: "High shimmering run",
+    notes: [[1046.5, 0, .22, "sine", .14], [1318.5, .06, .22, "sine", .14],
+            [1568, .12, .22, "sine", .14], [2093, .18, .3, "sine", .14]] },
+];
+
+function playChimeNotes(notes) {
   const ctx = beepContext();
-  if (!ctx) return;
+  if (!ctx || !notes) return;
   try {
-    const t = ctx.currentTime + 0.02;
-    [[659.25, 0], [880, 0.14]].forEach(([f, dt]) => {
+    const t0 = ctx.currentTime + 0.02;
+    notes.forEach((n) => {
+      const [f, dt, d, type, v, f2] = n;
+      const t = t0 + dt;
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = "sine";
-      o.frequency.setValueAtTime(f, t + dt);
-      g.gain.setValueAtTime(0.001, t + dt);
-      g.gain.exponentialRampToValueAtTime(0.18, t + dt + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.4);
+      o.type = type || "sine";
+      o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(v || 0.18, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + d);
       o.connect(g);
       g.connect(ctx.destination);
-      o.start(t + dt);
-      o.stop(t + dt + 0.42);
+      o.start(t);
+      o.stop(t + d + 0.02);
     });
   } catch (_) {}
+}
+
+/* "Done" chime — whichever synthesized tone is picked in Settings →
+   Chime sound. Plays on the shared beep AudioContext, so it sounds even
+   when voice output is muted. */
+function playDoneChime() {
+  const s = CHIME_SOUNDS.find((x) => x.key === chimeSound) || CHIME_SOUNDS[0];
+  playChimeNotes(s.notes);
 }
 
 function maybeDoneChime() {
@@ -1345,6 +1398,52 @@ chimeBtn.onclick = () => {
 chimeTest.onclick = playDoneChime;
 paintChime();
 
+/* Chime sound picker — tap a row to preview it (plays instantly), the
+   row highlights, and the small Save button keeps the pick. Closing via
+   ✕ / backdrop / Esc discards it. */
+let chimePick = chimeSound;
+function chimeSoundName(key) {
+  const s = CHIME_SOUNDS.find((x) => x.key === key);
+  return s ? s.name : key;
+}
+function paintChimeSound() {
+  chimeSoundBtn.textContent = "Chime sound — " + chimeSoundName(chimeSound);
+}
+function paintChimePick() {
+  [...chimeList.children].forEach((row, i) => {
+    row.classList.toggle("sel", CHIME_SOUNDS[i] && CHIME_SOUNDS[i].key === chimePick);
+  });
+}
+function openChimeSheet() {
+  chimePick = chimeSound;
+  chimeList.innerHTML = "";
+  CHIME_SOUNDS.forEach((s) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pick-row";
+    b.innerHTML =
+      `<span class="pick-name">${esc(s.name)}</span>` +
+      `<span class="pick-desc">${esc(s.hint)}</span>`;
+    b.onclick = () => {
+      chimePick = s.key;
+      paintChimePick();
+      playChimeNotes(s.notes);
+    };
+    chimeList.appendChild(b);
+  });
+  paintChimePick();
+  chimeSheet.hidden = false;
+}
+chimeSoundBtn.onclick = () => { menuSheet.hidden = true; openChimeSheet(); };
+chimeSave.onclick = () => {
+  chimeSound = chimePick;
+  localStorage.setItem("dvb_chime_sound", chimeSound);
+  paintChimeSound();
+  chimeSheet.hidden = true;
+};
+chimeSheet.onclick = (e) => { if (e.target === chimeSheet) chimeSheet.hidden = true; };
+paintChimeSound();
+
 /* Two chats can be open in separate windows — only the one in front may
    use the mic or make sound. Going hidden: drop any session (wantListening
    stays armed). Coming back: resume the mic like a reply just ended. */
@@ -1410,6 +1509,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     pickSheet.hidden = true; menuSheet.hidden = true;
     probSheet.hidden = true; sbSheet.hidden = true; usageSheet.hidden = true;
+    chimeSheet.hidden = true;
     closeComposer();
   }
 });
