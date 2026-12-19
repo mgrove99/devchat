@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "86";
+const APP_VERSION = "87";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -82,6 +82,14 @@ let actFinished = false;
    fade and brings the bubble back into view. */
 const ACT_DONE_HOLD_MS = 5000;
 let actFadeTimer = null;
+/* Floating position: null = dock-pinned default (placeRails owns the
+   bottom edge). Once the head is dragged, {x,y} viewport px persists
+   in localStorage and placeRails just re-clamps it on-screen. */
+let actPos = null;
+try {
+  const p = JSON.parse(localStorage.getItem("dvb_actpos") || "null");
+  if (p && isFinite(p.x) && isFinite(p.y)) actPos = { x: p.x, y: p.y };
+} catch (e) { /* corrupt pref — start dock-pinned */ }
 
 /* Bridge reachability: pollState failures used to be swallowed as "offline
    blips" — so a dead bridge looked exactly like an idle one. Consecutive
@@ -260,6 +268,71 @@ function actScheduleFade() {
     actFadeTimer = null;
     actBubble.classList.add("faded");
   }, ACT_DONE_HOLD_MS);
+}
+
+/* ---------- drag-to-move ----------
+   The head bar is the handle: a tap still folds the step list, but once
+   the pointer travels ~8px it becomes a drag that re-anchors the card
+   from bottom-centered to free left/top. The spot persists across
+   reloads; double-tap re-docks it. The step list keeps its own scroll —
+   only the head drags. */
+const ACT_DRAG_PX = 8;
+let actDrag = null;
+let actSuppressClick = false;
+
+function actClampPos(x, y) {
+  const r = actBubble.getBoundingClientRect();
+  const m = 6;
+  return {
+    x: Math.min(Math.max(m, x), Math.max(m, window.innerWidth - r.width - m)),
+    y: Math.min(Math.max(m, y), Math.max(m, window.innerHeight - r.height - m)),
+  };
+}
+
+function actDragMove(e) {
+  if (!actDrag || e.pointerId !== actDrag.id) return;
+  if (!actDrag.moved) {
+    if (Math.hypot(e.clientX - actDrag.x0, e.clientY - actDrag.y0) < ACT_DRAG_PX) return;
+    actDrag.moved = true;
+    /* Freeze at the rendered spot, then track the pointer minus the
+       grab offset so the card doesn't jump on first movement. */
+    const r = actBubble.getBoundingClientRect();
+    actDrag.ox = actDrag.x0 - r.left;
+    actDrag.oy = actDrag.y0 - r.top;
+    actBubble.style.left = r.left + "px";
+    actBubble.style.top = r.top + "px";
+    actBubble.style.bottom = "auto";
+    actBubble.style.transform = "none";
+    actBubble.classList.add("dragging");
+    try { actBubbleHead.setPointerCapture(actDrag.id); } catch (err) {}
+  }
+  actPos = actClampPos(e.clientX - actDrag.ox, e.clientY - actDrag.oy);
+  actBubble.style.left = actPos.x + "px";
+  actBubble.style.top = actPos.y + "px";
+}
+
+function actDragEnd(e) {
+  if (!actDrag || e.pointerId !== actDrag.id) return;
+  const moved = actDrag.moved;
+  actDrag = null;
+  actBubble.classList.remove("dragging");
+  if (moved) {
+    /* The click that follows pointerup must not toggle the step list —
+       the flag clears on the next pointerdown, so a click that never
+       fires can't eat a later tap. */
+    actSuppressClick = true;
+    try { localStorage.setItem("dvb_actpos", JSON.stringify(actPos)); } catch (err) {}
+  }
+}
+
+function actResetPos() {
+  actPos = null;
+  try { localStorage.removeItem("dvb_actpos"); } catch (err) {}
+  actBubble.style.left = "";
+  actBubble.style.top = "";
+  actBubble.style.bottom = "";
+  actBubble.style.transform = "";
+  placeRails();
 }
 
 /* pollState calls this with THIS chat's pending jobs. A new job resets
@@ -1184,8 +1257,27 @@ function setStatusText(t, holdSec) {
 
 /* ---------- wiring ---------- */
 /* Activity bubble head — tap folds/unfolds the step list (also reopens
-   the "✓ Done" summary to review what the turn did). */
-actBubbleHead.onclick = () => actSetOpen(!actExpanded);
+   the "✓ Done" summary to review what the turn did); drag parks the
+   card anywhere; double-tap snaps it back to the dock. */
+let actLastTap = 0;
+actBubbleHead.onclick = () => {
+  if (actSuppressClick) return;
+  const now = Date.now();
+  if (now - actLastTap < 400) {
+    actLastTap = 0;
+    actResetPos();
+    return;
+  }
+  actLastTap = now;
+  actSetOpen(!actExpanded);
+};
+actBubbleHead.addEventListener("pointerdown", (e) => {
+  actSuppressClick = false;
+  actDrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+});
+window.addEventListener("pointermove", actDragMove);
+window.addEventListener("pointerup", actDragEnd);
+window.addEventListener("pointercancel", actDragEnd);
 
 micBtn.onclick = () => {
   if (listening || wantListening) { xlog("mic stop tap"); stopMic(); return; }
@@ -1403,10 +1495,24 @@ function placeRails() {
   chatRail.style.top = r.top + "px";
   chatRail.style.bottom = bottom + "px";
   chatRailX.style.bottom = bottom + "px";
-  /* Activity bubble rides the same fixed layer — its bottom edge sits
-     just above the horizontal rail, centered on the viewport so wide-
-     chat panning can't slide it off-screen. */
-  actBubble.style.bottom = Math.max(0, bottom + 16) + "px";
+  /* Activity bubble rides the same fixed layer. Dock-pinned default:
+     bottom edge just above the horizontal rail, centered on the
+     viewport so wide-chat panning can't slide it off-screen. Once it's
+     been dragged it keeps its own spot (actPos) — this only re-clamps
+     it back on-screen after resizes/rotation. */
+  if (actPos) {
+    const p = actClampPos(actPos.x, actPos.y);
+    actPos = p;
+    actBubble.style.left = p.x + "px";
+    actBubble.style.top = p.y + "px";
+    actBubble.style.bottom = "auto";
+    actBubble.style.transform = "none";
+  } else {
+    actBubble.style.left = "";
+    actBubble.style.top = "";
+    actBubble.style.bottom = Math.max(0, bottom + 16) + "px";
+    actBubble.style.transform = "";
+  }
   /* Track height just changed — re-derive thumb size/position. */
   updateChatRail();
   updateRailX();
