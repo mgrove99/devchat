@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "81";
+const APP_VERSION = "82";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -33,6 +33,7 @@ const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn");
 const remicBtn = $("remicBtn"), usageBtn = $("usageBtn");
+const chimeBtn = $("chimeBtn"), chimeTest = $("chimeTest");
 const usagePill = $("usagePill"), usageSheet = $("usageSheet");
 const usageLive = $("usageLive"), usagePick = $("usagePick"), usageDone = $("usageDone");
 const chatWrap = $("chatWrap");
@@ -53,6 +54,13 @@ let voiceOn = localStorage.getItem("dvb_voice") === "on";
 /* re-mic after reply — same persisted pref as before, now a Settings
    toggle button instead of a dock checkbox. Default on. */
 let remic = localStorage.getItem("dvb_remic") !== "off";
+/* Done chime — audible "Devin finished" cue, independent of voice mute.
+   Default on; persists like the other prefs. */
+let chimeOn = localStorage.getItem("dvb_chime") !== "off";
+/* Chat id whose pending work we're watching for the done-chime, plus a
+   short suppression window so a manual ■ Stop doesn't chime. */
+let chimeHoldChat = null;
+let chimeSuppressUntil = 0;
 let lastStatus = {};
 /* Live activity trail: which job the chat lines belong to + the signature
    of the last line appended (a new line lands only when it changes). */
@@ -265,6 +273,12 @@ async function pollState() {
       paintMicUI();
     }
     updateActivityFeed((s.pending || []).filter((p) => !p.chat || p.chat === chatId));
+    /* Done-chime: this chat went from having pending work to none —
+       Devin finished (or errored). Tracked per-chat so switching chats
+       can't fake a completion, and a manual stop suppresses it. */
+    if (hold) chimeHoldChat = chatId;
+    else if (chimeHoldChat === chatId) { chimeHoldChat = null; maybeDoneChime(); }
+    else chimeHoldChat = null;
     setStatus(s);
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
@@ -672,6 +686,34 @@ function flushBeep() {
   } catch (_) {}
 }
 
+/* "Done" chime — two soft sine notes on the shared beep AudioContext,
+   so it plays even when voice output is muted. */
+function playDoneChime() {
+  const ctx = beepContext();
+  if (!ctx) return;
+  try {
+    const t = ctx.currentTime + 0.02;
+    [[659.25, 0], [880, 0.14]].forEach(([f, dt]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(f, t + dt);
+      g.gain.setValueAtTime(0.001, t + dt);
+      g.gain.exponentialRampToValueAtTime(0.18, t + dt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.4);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(t + dt);
+      o.stop(t + dt + 0.42);
+    });
+  } catch (_) {}
+}
+
+function maybeDoneChime() {
+  if (Date.now() < chimeSuppressUntil) { chimeSuppressUntil = 0; return; }
+  if (!chimeOn || document.hidden) return;
+  playDoneChime();
+}
+
 /* Autoplay policy: an AudioContext may only start inside a user gesture.
    Prime it on the first real touch/click anywhere so the transcript-
    complete beep also sounds when the send was fired by voice ("send
@@ -1027,6 +1069,9 @@ micBtn.onclick = () => {
    never a silent no-op. */
 async function stopDevin(scopeChat) {
   speechSynthesis.cancel();
+  /* The killed job's pending→idle transition would look like "done" —
+   * suppress the chime for a bit so a manual stop stays silent. */
+  chimeSuppressUntil = Date.now() + 15000;
   /* Always POST — api/stop is idempotent (stopped:0 when idle), and a tap
      must never be a silent no-op even if the client state is stale. */
   setStatusText("Stopping Devin…");
@@ -1285,6 +1330,20 @@ remicBtn.onclick = () => {
   paintRemic();
 };
 paintRemic();
+
+/* Done-chime toggle — highlighted = on. Test plays the sound even when
+   the toggle is off (that's the point of a test). */
+function paintChime() {
+  chimeBtn.classList.toggle("on", chimeOn);
+  chimeBtn.textContent = chimeOn ? "Done chime — On" : "Done chime — Off";
+}
+chimeBtn.onclick = () => {
+  chimeOn = !chimeOn;
+  localStorage.setItem("dvb_chime", chimeOn ? "on" : "off");
+  paintChime();
+};
+chimeTest.onclick = playDoneChime;
+paintChime();
 
 /* Two chats can be open in separate windows — only the one in front may
    use the mic or make sound. Going hidden: drop any session (wantListening
