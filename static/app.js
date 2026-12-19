@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "74";
+const APP_VERSION = "75";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -22,6 +22,12 @@ const probBtn = $("probBtn"), probSheet = $("probSheet"), probList = $("probList
 const probLog = $("probLog"), probRecheck = $("probRecheck");
 const probStop = $("probStop"), probDone = $("probDone");
 const probLogin = $("probLogin");
+const sbBtn = $("sbBtn"), sbSheet = $("sbSheet"), sbDone = $("sbDone");
+const sbModeOn = $("sbModeOn"), sbModeDim = $("sbModeDim");
+const sbIdleRow = $("sbIdleRow"), sbIdleDown = $("sbIdleDown");
+const sbIdleVal = $("sbIdleVal"), sbIdleUp = $("sbIdleUp");
+const sbDimRow = $("sbDimRow"), sbDimDown = $("sbDimDown");
+const sbDimVal = $("sbDimVal"), sbDimUp = $("sbDimUp");
 const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
@@ -270,7 +276,7 @@ async function pollState() {
       /* Some feedback is better than none: open the problem sheet once per
          outage, unless another sheet has the user's attention. */
       if (!downNotified && pickSheet.hidden && menuSheet.hidden &&
-          composerSheet.hidden && switchVeil.hidden) {
+          composerSheet.hidden && switchVeil.hidden && sbSheet.hidden) {
         downNotified = true;
         openProblemSheet();
       }
@@ -1098,6 +1104,7 @@ function updateChatRail() {
   chatThumb.style.transform = "translateY(" + ((chat.scrollTop / over) * max) + "px";
 }
 chat.addEventListener("scroll", updateChatRail, { passive: true });
+chat.addEventListener("scroll", sbActivity, { passive: true });
 chat.addEventListener("load", updateChatRail, true); // late images in replies
 new ResizeObserver(updateChatRail).observe(chat);    // viewport/keyboard/dock resize
 new MutationObserver(updateChatRail).observe(chat, { childList: true }); // msgs append/clear
@@ -1107,6 +1114,7 @@ window.addEventListener("resize", updateChatRail);
 let railDrag = null;
 chatThumb.addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  sbActivity();
   chatThumb.setPointerCapture(e.pointerId);
   railDrag = {
     y: e.clientY, top: chat.scrollTop,
@@ -1153,11 +1161,13 @@ function updateRailX() {
 }
 /* Capture phase — viewport scrolls don't bubble. */
 document.addEventListener("scroll", updateRailX, true);
+document.addEventListener("scroll", sbActivity, true);
 window.addEventListener("resize", updateRailX);
 
 let railDragX = null;
 chatThumbX.addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  sbActivity();
   chatThumbX.setPointerCapture(e.pointerId);
   const se = xScroller();
   railDragX = {
@@ -1202,6 +1212,52 @@ new ResizeObserver(placeRails).observe(chatWrap);
 window.addEventListener("resize", placeRails);
 if (window.visualViewport) visualViewport.addEventListener("resize", placeRails);
 placeRails();
+
+/* Scrollbar prefs (Settings → Scrollbars): "on" keeps both thumbs lit;
+   "dim" holds full brightness for sbIdle seconds after the last scroll
+   gesture, then drops them to sbDim percent — 0% is effectively hidden
+   (the rail still works, there's just nothing to see). */
+let sbMode = localStorage.getItem("dvb_sbmode") === "dim" ? "dim" : "on";
+let sbIdle = Math.min(60, Math.max(1, parseInt(localStorage.getItem("dvb_sbidle"), 10) || 5));
+let sbDim = Math.min(95, Math.max(0, parseInt(localStorage.getItem("dvb_sbdim"), 10) || 25));
+let sbTimer = null, sbDimmed = false;
+
+function sbApplyDim() {
+  const o = (sbDim / 100).toFixed(2);
+  chatThumb.style.opacity = o;
+  chatThumbX.style.opacity = o;
+}
+function sbActivity() {
+  if (sbMode !== "dim") return;
+  sbDimmed = false;
+  chatThumb.style.opacity = ".85";
+  chatThumbX.style.opacity = ".85";
+  clearTimeout(sbTimer);
+  sbTimer = setTimeout(() => { sbDimmed = true; sbApplyDim(); }, sbIdle * 1000);
+}
+function applySbMode() {
+  clearTimeout(sbTimer);
+  if (sbMode === "dim") sbActivity();
+  else {
+    sbDimmed = false;
+    chatThumb.style.opacity = ".85";
+    chatThumbX.style.opacity = ".85";
+  }
+}
+function paintSbSheet() {
+  sbModeOn.classList.toggle("on", sbMode === "on");
+  sbModeDim.classList.toggle("on", sbMode === "dim");
+  sbIdleVal.textContent = sbIdle + "s";
+  sbDimVal.textContent = sbDim + "%";
+  sbIdleRow.classList.toggle("sb-off", sbMode !== "dim");
+  sbDimRow.classList.toggle("sb-off", sbMode !== "dim");
+}
+function saveSb() {
+  localStorage.setItem("dvb_sbmode", sbMode);
+  localStorage.setItem("dvb_sbidle", String(sbIdle));
+  localStorage.setItem("dvb_sbdim", String(sbDim));
+}
+applySbMode();
 
 /* re-mic persists like mute/font/width — your hands-free preference is
    a setting, not a per-session thing. Default on. */
@@ -1274,7 +1330,7 @@ pickList.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     pickSheet.hidden = true; menuSheet.hidden = true;
-    probSheet.hidden = true; closeComposer();
+    probSheet.hidden = true; sbSheet.hidden = true; closeComposer();
   }
 });
 
@@ -1321,6 +1377,15 @@ wDown.onclick = () => { chatW = Math.max(30, chatW - 1); applyWidth(); };
 wUp.onclick = () => { chatW = Math.min(160, chatW + 1); applyWidth(); };
 menuDone.onclick = () => { menuSheet.hidden = true; };
 menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.hidden = true; };
+sbBtn.onclick = () => { menuSheet.hidden = true; paintSbSheet(); sbSheet.hidden = false; };
+sbDone.onclick = () => { sbSheet.hidden = true; };
+sbSheet.onclick = (e) => { if (e.target === sbSheet) sbSheet.hidden = true; };
+sbModeOn.onclick = () => { sbMode = "on"; saveSb(); applySbMode(); paintSbSheet(); };
+sbModeDim.onclick = () => { sbMode = "dim"; saveSb(); applySbMode(); paintSbSheet(); };
+sbIdleDown.onclick = () => { sbIdle = Math.max(1, sbIdle - 1); saveSb(); paintSbSheet(); };
+sbIdleUp.onclick = () => { sbIdle = Math.min(60, sbIdle + 1); saveSb(); paintSbSheet(); };
+sbDimDown.onclick = () => { sbDim = Math.max(0, sbDim - 5); saveSb(); paintSbSheet(); if (sbDimmed) sbApplyDim(); };
+sbDimUp.onclick = () => { sbDim = Math.min(95, sbDim + 5); saveSb(); paintSbSheet(); if (sbDimmed) sbApplyDim(); };
 applyFont();
 applyWidth();
 

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=65" />
+  <link rel="stylesheet" href="static/style.css?v=66" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -106,6 +106,11 @@
         <span class="menu-lab">What's happening</span>
         <button id="probBtn" class="mini-btn font-step prob-open" type="button">Open</button>
       </div>
+      <div class="menu-item">
+        <span class="menu-ico">≣</span>
+        <span class="menu-lab">Scrollbars</span>
+        <button id="sbBtn" class="mini-btn font-step prob-open" type="button">Open</button>
+      </div>
       <div class="about-box">
         <img class="about-logo" src="static/devchat-wordmark.png?v=2" alt="DevChat logo" />
         <div class="about-txt">
@@ -132,6 +137,32 @@
     </div>
   </div>
 
+  <div id="sbSheet" class="sheet-veil" hidden>
+    <div class="sheet font-sheet" role="dialog" aria-label="Scrollbar options">
+      <div class="sheet-title">Scrollbars</div>
+      <div class="menu-item">
+        <span class="menu-lab">Style</span>
+        <button id="sbModeOn" class="mini-btn sb-mode" type="button">Always on</button>
+        <button id="sbModeDim" class="mini-btn sb-mode" type="button">Auto-dim</button>
+      </div>
+      <div class="menu-item" id="sbIdleRow">
+        <span class="menu-ico">⏱</span>
+        <span class="menu-lab">Dim after idle</span>
+        <button id="sbIdleDown" class="mini-btn font-step" type="button">−</button>
+        <span id="sbIdleVal" class="menu-val">5s</span>
+        <button id="sbIdleUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <div class="menu-item" id="sbDimRow">
+        <span class="menu-ico">◐</span>
+        <span class="menu-lab">Dim level</span>
+        <button id="sbDimDown" class="mini-btn font-step" type="button">−</button>
+        <span id="sbDimVal" class="menu-val">25%</span>
+        <button id="sbDimUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <button id="sbDone" class="mini-btn font-done" type="button">Done</button>
+    </div>
+  </div>
+
   <div id="pickSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="Choose">
       <div id="pickTitle" class="sheet-title"></div>
@@ -140,7 +171,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=74"></script>
+  <script src="static/app.js?v=75"></script>
   <script src="static/pull-refresh.js?v=18"></script>
 </body>
 </html>
