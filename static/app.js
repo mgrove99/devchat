@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "75";
+const APP_VERSION = "76";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -916,17 +916,16 @@ function tryStart() {
    (onstart fired, session live) or restartPending (between auto-restart
    sessions — still effectively listening). Armed but cold shows
    "Starting mic…", or "Mic paused" while Devin works. */
-/* Devin-Desktop style: the send button is an up-arrow that morphs into
-   a stop button while THIS chat has a queued/running turn (micHold) —
-   tapping it runs the exact same stop path as the ■ Stop button.
-   Other chats' work doesn't morph it: their jobs just queue behind. */
+/* Devin-Desktop style: the DOCK send button is an up-arrow that morphs
+   into a stop button while THIS chat has a queued/running turn
+   (micHold) — tapping it stops just this chat's work. The composer
+   send never morphs: inside the dictation sheet ↑ always sends and the
+   job queues behind the running one. Other chats' work doesn't morph
+   the dock button either — their jobs just queue behind. */
 function paintSendButtons() {
-  const stop = micHold;
-  for (const b of [sendBtn, composerSend]) {
-    b.textContent = stop ? "■" : "↑";
-    b.classList.toggle("stop", stop);
-    b.title = stop ? "Stop this chat's Devin work" : "Send";
-  }
+  sendBtn.textContent = micHold ? "■" : "↑";
+  sendBtn.classList.toggle("stop", micHold);
+  sendBtn.title = micHold ? "Stop this chat's Devin work" : "Send";
 }
 
 function paintMicUI() {
@@ -1061,7 +1060,8 @@ composerClear.onclick = () => {
 };
 composerMic.onclick = () => micBtn.onclick();
 composerSend.onclick = () => {
-  if (micHold) return stopDevin(chatId);
+  /* Always send — even mid-turn the job queues; the ■ stop morph is a
+     dock-only affordance (composer covers the dock while it's open). */
   draft.value = composerText.value;
   send(draft.value);
 };

@@ -6,6 +6,9 @@
   --txt: #e8ecf4;
   --dim: #8b95ab;
   --accent: #4f9dff;
+  /* Scrollbar thumbs — neutral blue-gray, NOT accent: the accent is
+     also the user-bubble color and the thumbs camouflaged into it. */
+  --sb: #a8b4c8;
   --good: #35d07f;
   --warn: #f5b544;
   --bad: #ff6b6b;
@@ -185,12 +188,12 @@ body { display: flex; flex-direction: column; }
 }
 #chatThumb {
   position: absolute; top: 0; left: 1px; right: 1px; min-height: 30px;
-  border-radius: 5px; background: var(--accent); opacity: .85;
+  border-radius: 5px; background: var(--sb); opacity: .85;
 }
 #chatThumb:active { background: var(--txt); }
 #chatThumbX {
   position: absolute; top: 1px; bottom: 1px; left: 0; min-width: 30px;
-  border-radius: 5px; background: var(--accent); opacity: .85;
+  border-radius: 5px; background: var(--sb); opacity: .85;
 }
 #chatThumbX:active { background: var(--txt); }
 /* Chat text scales with --chatfs (the aA stepper) — composer follows.
