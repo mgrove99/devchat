@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=61" />
+  <link rel="stylesheet" href="static/style.css?v=62" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -31,7 +31,7 @@
 
   <footer class="dock">
     <div class="draft-row">
-      <input id="draft" type="text" placeholder="Speak or type…" autocomplete="off" />
+      <input id="draft" type="text" placeholder="Type or edit" autocomplete="off" />
       <button id="sendBtn" class="mini-btn" type="button">Send</button>
     </div>
     <div class="controls">
@@ -52,7 +52,10 @@
     <div class="composer" role="dialog" aria-label="Compose message">
       <div class="composer-top">
         <span id="composerState" class="composer-state">Transcript</span>
-        <button id="composerDone" class="mini-btn" type="button">Done</button>
+        <span class="composer-top-btns">
+          <button id="composerClear" class="mini-btn composer-clear" type="button">Clear</button>
+          <button id="composerDone" class="mini-btn composer-x" type="button" title="Close">✕</button>
+        </span>
       </div>
       <textarea id="composerText" placeholder="Speak or type…"></textarea>
       <div class="composer-actions">
@@ -133,7 +136,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=69"></script>
+  <script src="static/app.js?v=70"></script>
   <script src="static/pull-refresh.js?v=18"></script>
 </body>
 </html>

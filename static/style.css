@@ -402,6 +402,14 @@ body { display: flex; flex-direction: column; }
   border-radius: 16px; padding: 12px;
 }
 .composer-top { display: flex; align-items: center; justify-content: space-between; }
+.composer-top-btns { display: flex; align-items: center; gap: 6px; }
+/* Clear = small spelled-out text button; ✕ = small square close. */
+.composer-clear { font-size: 11px; padding: 5px 9px; color: var(--dim); }
+.composer-x {
+  flex: none; width: 32px; height: 32px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 800; line-height: 1;
+}
 .composer-state {
   font-size: 12px; font-weight: 800; color: var(--dim);
   text-transform: uppercase; letter-spacing: .7px;

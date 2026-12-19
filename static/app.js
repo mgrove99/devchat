@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "69";
+const APP_VERSION = "70";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -15,6 +15,7 @@ const pickSheet = $("pickSheet"), pickTitle = $("pickTitle"), pickList = $("pick
 const pickFilter = $("pickFilter");
 const composerSheet = $("composerSheet"), composerText = $("composerText");
 const composerState = $("composerState"), composerDone = $("composerDone");
+const composerClear = $("composerClear");
 const composerMic = $("composerMic"), composerSend = $("composerSend");
 const menuBtn = $("menuBtn"), menuSheet = $("menuSheet"), menuDone = $("menuDone");
 const probBtn = $("probBtn"), probSheet = $("probSheet"), probList = $("probList");
@@ -932,7 +933,7 @@ function paintMicUI() {
     ? micHold ? "Mic paused — tap to stop" : "Starting mic…"
     : "Start listening";
   draft.classList.toggle("listening", hot);
-  draft.placeholder = hot ? "Listening… say “send it” to send" : "Speak or type…";
+  draft.placeholder = hot ? "Listening… say “send it” to send" : "Type or edit";
   paintComposerState();
   paintSendButtons();
 }
@@ -1027,6 +1028,20 @@ draft.addEventListener("keydown", (e) => { if (e.key === "Enter") send(draft.val
    whole spoken statement is visible, not just one line. */
 draft.addEventListener("focus", () => openComposer(true));
 composerDone.onclick = closeComposer;
+/* Clear wipes the staged text everywhere it lives — the big box, the
+   dock field, and the recognizer's finalized base — or the next
+   transcript result would resurrect it. A parked send is disarmed too:
+   cleared text shouldn't still fire. Focus returns to the box only
+   when the mic isn't live (keyboard mid-dictation can steal the audio
+   session on some phones). */
+composerClear.onclick = () => {
+  draft.value = "";
+  composerText.value = "";
+  if (rec) rec.base = "";
+  sendAfterFlush = false;
+  xlog("composer clear");
+  if (!listening) composerText.focus();
+};
 composerMic.onclick = () => micBtn.onclick();
 composerSend.onclick = () => {
   if (micHold) return stopDevin();
