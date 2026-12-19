@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "76";
+const APP_VERSION = "77";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -592,7 +592,10 @@ async function send(text, flushed) {
     r = checkWall(await fetch("api/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, chat: sendChat }),
+      /* interrupt:true — Devin-Desktop semantics: a send mid-turn takes
+         over (this chat's running work is cancelled, same session
+         resumes). Other chats' jobs are untouched. */
+      body: JSON.stringify({ text, chat: sendChat, interrupt: true }),
       redirect: "manual",
     }));
   } catch (e) {

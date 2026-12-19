@@ -167,6 +167,7 @@ def list_workspaces():
 class SendBody(BaseModel):
     text: str
     chat: str = ""
+    interrupt: bool = False
 
 
 class ChatBody(BaseModel):
@@ -276,6 +277,11 @@ def api_send(body: SendBody):
     workspace = store.get("workspace")
     chat_id = body.chat or store.get("active_chat")
     session_id = store.chat_session(chat_id)
+    if body.interrupt:
+        # Devin-Desktop semantics: a new send takes over mid-turn — this
+        # chat's queued/running work is cancelled and the new prompt
+        # resumes the same session below. Other chats are untouched.
+        _cancel_pending(chat_id, "■ Interrupted.")
     with _jobs_lock:
         _jobs[jid] = {
             "id": jid,
@@ -307,18 +313,16 @@ def api_job(jid: str):
     return job
 
 
-@app.post("/api/stop")
-def api_stop(chat: str = ""):
-    """Stop queued/running turns — every chat (the panic button), or one
-    chat via ?chat=<id> for the send button's per-chat stop morph.
-    Chatless jobs count as every chat's, matching the client's micHold."""
-    scope = chat or None
+def _cancel_pending(scope_chat=None, label="■ Stopped."):
+    """Cancel queued/running jobs — every chat, or one chat when
+    scope_chat is set. Chatless jobs count as every chat's, matching
+    the client's micHold rule. Returns how many were stopped."""
     with _jobs_lock:
         pending = [
             jid
             for jid, job in _jobs.items()
             if job["status"] in ("queued", "running")
-            and (scope is None or not job.get("chat") or job.get("chat") == scope)
+            and (scope_chat is None or not job.get("chat") or job.get("chat") == scope_chat)
         ]
     stopped = 0
     stopped_chats = set()
@@ -338,7 +342,16 @@ def api_stop(chat: str = ""):
             stopped_chats.add((_jobs.get(jid) or {}).get("chat"))
     for cid in stopped_chats:
         if cid:
-            store.append_msg("devin", "■ Stopped.", cid)
+            store.append_msg("devin", label, cid)
+    return stopped
+
+
+@app.post("/api/stop")
+def api_stop(chat: str = ""):
+    """Stop queued/running turns — every chat (the panic button), or one
+    chat via ?chat=<id> for the send button's per-chat stop morph."""
+    scope = chat or None
+    stopped = _cancel_pending(scope)
     return {"stopped": stopped, "chat": scope}
 
 
