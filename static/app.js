@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "79";
+const APP_VERSION = "80";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1389,6 +1389,13 @@ menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.hidden = true
 sbBtn.onclick = () => { menuSheet.hidden = true; paintSbSheet(); sbSheet.hidden = false; };
 sbDone.onclick = () => { sbSheet.hidden = true; };
 sbSheet.onclick = (e) => { if (e.target === sbSheet) sbSheet.hidden = true; };
+/* ✕ on every sheet title — same close affordance as the composer. One
+   delegated handler covers all .sheet-veil dialogs (settings, problem,
+   scrollbars, pickers) including any added later. */
+document.addEventListener("click", (e) => {
+  const x = e.target.closest(".sheet-x");
+  if (x) { const v = x.closest(".sheet-veil"); if (v) v.hidden = true; }
+});
 sbModeOn.onclick = () => { sbMode = "on"; saveSb(); applySbMode(); paintSbSheet(); };
 sbModeDim.onclick = () => { sbMode = "dim"; saveSb(); applySbMode(); paintSbSheet(); };
 sbIdleDown.onclick = () => { sbIdle = Math.max(1, sbIdle - 1); saveSb(); paintSbSheet(); };

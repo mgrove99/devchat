@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=68" />
+  <link rel="stylesheet" href="static/style.css?v=69" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -86,7 +86,7 @@
 
   <div id="menuSheet" class="sheet-veil" hidden>
     <div class="sheet font-sheet" role="dialog" aria-label="Settings">
-      <div class="sheet-title">Settings</div>
+      <div class="sheet-title">Settings<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
       <div class="menu-item">
         <span class="menu-ico"><span class="f-sm">a</span><span class="f-lg">A</span></span>
         <span class="menu-lab">Text size</span>
@@ -125,7 +125,7 @@
 
   <div id="probSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="What's happening">
-      <div class="sheet-title">What's happening</div>
+      <div class="sheet-title">What's happening<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
       <div id="probList"></div>
       <pre id="probLog" class="prob-log" hidden></pre>
       <div class="prob-btns">
@@ -139,7 +139,7 @@
 
   <div id="sbSheet" class="sheet-veil" hidden>
     <div class="sheet font-sheet" role="dialog" aria-label="Scrollbar options">
-      <div class="sheet-title">Scrollbars</div>
+      <div class="sheet-title">Scrollbars<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
       <div class="menu-item">
         <span class="menu-lab">Style</span>
         <button id="sbModeOn" class="mini-btn sb-mode" type="button">Always on</button>
@@ -165,13 +165,13 @@
 
   <div id="pickSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="Choose">
-      <div id="pickTitle" class="sheet-title"></div>
+      <div class="sheet-title"><span id="pickTitle"></span><button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
       <input id="pickFilter" class="pick-filter" type="search" placeholder="Filter…" hidden />
       <div id="pickList"></div>
     </div>
   </div>
 
-  <script src="static/app.js?v=79"></script>
+  <script src="static/app.js?v=80"></script>
   <script src="static/pull-refresh.js?v=18"></script>
 </body>
 </html>

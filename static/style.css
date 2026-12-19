@@ -338,9 +338,17 @@ body { display: flex; flex-direction: column; }
   padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
 }
 .sheet-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
   font-size: 12px; font-weight: 800; color: var(--dim);
   text-transform: uppercase; letter-spacing: .7px; margin: 2px 4px 10px;
 }
+/* ✕ close on every sheet title — same affordance as the composer. */
+.sheet-x {
+  flex: none; align-self: flex-start; width: 26px; height: 26px;
+  padding: 0; font-size: 12px; font-weight: 800; line-height: 1;
+  color: var(--dim);
+}
+.sheet-x:active { color: var(--txt); }
 .pick-row {
   display: flex; flex-direction: column; gap: 3px; width: 100%;
   text-align: left; background: var(--panel-2); color: var(--txt);
