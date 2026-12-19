@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "66";
+const APP_VERSION = "67";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -38,6 +38,10 @@ let rec = null;
    the phone "unmuted itself" whenever the page got reloaded. */
 let voiceOn = localStorage.getItem("dvb_voice") === "on";
 let lastStatus = {};
+/* Live activity trail: which job the chat lines belong to + the signature
+   of the last line appended (a new line lands only when it changes). */
+let actJob = null;
+let actSig = "";
 
 /* Bridge reachability: pollState failures used to be swallowed as "offline
    blips" — so a dead bridge looked exactly like an idle one. Consecutive
@@ -138,6 +142,8 @@ function resetChatView() {
   chat.innerHTML = "";
   lastUserEl = null;
   awaitingReply = false;
+  actJob = null;
+  actSig = "";
 }
 
 function renderMsg(m) {
@@ -166,6 +172,41 @@ function renderMsg(m) {
     chat.scrollTop = Math.max(0, lastUserEl.offsetTop - chat.offsetTop - 8);
   } else if (nearBottom()) {
     chat.scrollTop = chat.scrollHeight;
+  }
+}
+
+/* Live activity trail: while a Devin turn runs for the chat on screen,
+   each new tool-call title lands as a slim line in the transcript — a
+   visible "what is it doing" history instead of only the status bar.
+   Client-side only (per view); the stored transcript is untouched. */
+function appendActLine(text) {
+  const div = document.createElement("div");
+  div.className = "msg act";
+  div.textContent = text;
+  chat.appendChild(div);
+  if (nearBottom()) chat.scrollTop = chat.scrollHeight;
+}
+
+/* pollState calls this with THIS chat's pending jobs. A new job resets
+   the trail; each distinct activity title appends one line; a running
+   job with no progress signal yet gets a single "working" marker, and a
+   queued job gets one "Queued" line. */
+function updateActivityFeed(jobs) {
+  const running = jobs.find((j) => j.status === "running");
+  const queued = jobs.find((j) => j.status === "queued");
+  if (!running && !queued) { actJob = null; actSig = ""; return; }
+  const job = running || queued;
+  if (job.id !== actJob) { actJob = job.id; actSig = ""; }
+  if (running) {
+    const line = (running.activity && running.activity.line) || "";
+    const sig = "run:" + line;
+    if (sig === actSig) return;
+    actSig = sig;
+    appendActLine(line ? "⚙ " + line : "⚙ Devin is working…");
+  } else {
+    if (actSig === "queued") return;
+    actSig = "queued";
+    appendActLine("… Queued — waiting for the current task");
   }
 }
 
@@ -207,6 +248,7 @@ async function pollState() {
       micHold = hold;
       paintMicUI();
     }
+    updateActivityFeed((s.pending || []).filter((p) => !p.chat || p.chat === chatId));
     setStatus(s);
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
@@ -479,6 +521,7 @@ function paintComposerState() {
    With re-mic on the session ends but stays armed — onend re-arms it,
    so continuous listening survives the send. */
 let sendAfterFlush = false;
+let flushChat = "";   // chat the parked send belongs to — pinned at tap time
 
 async function send(text, flushed) {
   text = (text || "").trim();
@@ -486,6 +529,7 @@ async function send(text, flushed) {
   sendAfterFlush = false; // an explicit send disarms any parked one — no double-fire
   if (!flushed && (listening || finishing)) {
     sendAfterFlush = true;
+    flushChat = chatId;
     /* Seed base with the intended text so the flushing tail lands AFTER
        it — the draft keeps growing to "text + tail" and the parked send
        fires the whole thing. (Covers the voice trigger too: its text is
@@ -494,16 +538,23 @@ async function send(text, flushed) {
     if (remicChk.checked) {
       clearTimeout(startTimer);
       restartPending = false;
+      /* The session is ending — show "Finishing transcript…", not
+         "Listening". (listening stays true only until onend otherwise,
+         which masked the finishing state for the whole flush.) */
+      listening = false;
       if (rec) { finishing = true; try { rec.stop(); } catch (_) {} }
       paintMicUI();
     } else {
       stopMic(); // finishing shows while the tail words land
     }
-    /* onend normally lands within a second or two; if it never does,
-       send whatever flushed rather than eating the send. */
+    /* onend is the real "transcription done" signal — stop() keeps
+       delivering final words for a speech backlog that can run ~a
+       minute on Android, so the wait must outlive it or the send fires
+       mid-sentence and the tail lands in the draft (or another chat).
+       90s matches stopMic's wedged-recognizer failsafe. */
     setTimeout(() => {
       if (sendAfterFlush) fireFlushedSend();
-    }, 5000);
+    }, 90000);
     beepContext(); // prime inside the tap gesture so the beep isn't blocked
     xlog("send parked — flushing transcript");
     return;
@@ -513,17 +564,25 @@ async function send(text, flushed) {
      the completed text are visible through the beep, then this line
      closes it when the send actually fires. Clearing a live session's
      base keeps already-sent text from resurrecting into the next
-     draft on the next onresult. */
+     draft on the next onresult — and sealing it keeps the still-
+     flushing tail from refilling the box after the message is gone. */
   composerSheet.hidden = true;
   draft.value = "";
-  if (rec) rec.base = "";
+  /* Seal THIS session instance (token, not the object — the re-mic
+     restart reuses the same recognizer, so a plain flag would mute the
+     fresh session too). Late flush words can't refill the draft. */
+  if (rec) { rec.base = ""; rec.sealedToken = rec.token || 0; }
   syncComposer();
+  /* A parked send belongs to the chat it was tapped in — pin it so a
+     mid-flush chat switch can't reroute the message. */
+  const sendChat = flushed && flushChat ? flushChat : chatId;
+  flushChat = "";
   let r;
   try {
     r = checkWall(await fetch("api/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, chat: chatId }),
+      body: JSON.stringify({ text, chat: sendChat }),
       redirect: "manual",
     }));
   } catch (e) {
@@ -593,6 +652,14 @@ function flushBeep() {
     o.stop(t + 0.32);
   } catch (_) {}
 }
+
+/* Autoplay policy: an AudioContext may only start inside a user gesture.
+   Prime it on the first real touch/click anywhere so the transcript-
+   complete beep also sounds when the send was fired by voice ("send
+   it" runs outside any gesture and would otherwise stay silent). */
+["pointerdown", "touchend"].forEach((ev) =>
+  document.addEventListener(ev, () => beepContext(), { passive: true })
+);
 
 async function pollJob(jid) {
   for (;;) {
@@ -694,7 +761,9 @@ function xlog(line) {
     fetch("api/client-log", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ line: String(line).slice(0, 300) }),
+      /* ISO stamp — without it bridge.log can't show how long a
+         transcript flush or a turn actually took. */
+      body: JSON.stringify({ line: new Date().toISOString() + " " + String(line).slice(0, 260) }),
     }).catch(() => {});
   } catch (_) {}
 }
@@ -747,6 +816,12 @@ function beginRecognition(SR) {
     paintMicUI();
   };
   rec.onresult = (e) => {
+    /* Ignore a superseded recognizer, and ignore this session instance
+       once its send has fired — words still flushing out belong to the
+       sent message, not the next draft. A re-mic restart bumps the
+       token, so fresh dictation is never muted by the seal. */
+    if (rec !== r) return;
+    if (r.sealedToken != null && r.sealedToken === (r.token || 0)) return;
     let final = "", interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const res = e.results[i];
@@ -810,6 +885,9 @@ function beginRecognition(SR) {
 function tryStart() {
   restartPending = false;
   if (!rec) return;
+  /* Each start() is a new session instance — bump the token so a seal
+     left by a just-fired send can't mute the restarted session. */
+  rec.token = (rec.token || 0) + 1;
   try { rec.start(); xlog("rec start() ok"); }
   catch (e) { xlog("rec start() threw: " + ((e && e.name) || e)); }
   clearTimeout(startTimer);
