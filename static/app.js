@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "85";
+const APP_VERSION = "86";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -77,6 +77,11 @@ let actEntries = [];
 let actTotal = 0;
 let actExpanded = false;
 let actFinished = false;
+/* The "✓ Done" summary is a receipt, not a resident: it holds ~5s then
+   fades so the chat owns the screen again. The next turn cancels the
+   fade and brings the bubble back into view. */
+const ACT_DONE_HOLD_MS = 5000;
+let actFadeTimer = null;
 
 /* Bridge reachability: pollState failures used to be swallowed as "offline
    blips" — so a dead bridge looked exactly like an idle one. Consecutive
@@ -182,6 +187,7 @@ function resetChatView() {
   actEntries = [];
   actTotal = 0;
   actFinished = false;
+  actCancelFade();
   actBubble.hidden = true;
 }
 
@@ -242,6 +248,20 @@ function actSetOpen(open) {
   actBubbleHead.setAttribute("aria-expanded", String(open));
 }
 
+function actCancelFade() {
+  clearTimeout(actFadeTimer);
+  actFadeTimer = null;
+  actBubble.classList.remove("faded");
+}
+
+function actScheduleFade() {
+  actCancelFade();
+  actFadeTimer = setTimeout(() => {
+    actFadeTimer = null;
+    actBubble.classList.add("faded");
+  }, ACT_DONE_HOLD_MS);
+}
+
 /* pollState calls this with THIS chat's pending jobs. A new job resets
    the bubble; each distinct activity title appends one step; a running
    job with no progress signal yet gets a single "working" marker, and a
@@ -252,13 +272,17 @@ function updateActivityFeed(jobs) {
   if (!running && !queued) {
     if (actEntries.length && !actFinished) {
       /* Turn ended — fold to a Done summary; the step list stays one
-         tap away and the bubble waits for the next turn to replace it. */
+         tap away for a few seconds, then the bubble fades so the
+         answer owns the screen. The next turn brings it back. */
       actFinished = true;
       actBubbleLatest.textContent =
         "✓ Done — " + actTotal + " step" + (actTotal === 1 ? "" : "s");
       actBubbleCount.hidden = true;
       actSetOpen(false);
+      actBubble.hidden = false;
+      actScheduleFade();
     } else if (!actEntries.length) {
+      actCancelFade();
       actBubble.hidden = true;
     }
     actJob = null;
@@ -272,6 +296,7 @@ function updateActivityFeed(jobs) {
     actEntries = [];
     actTotal = 0;
     actFinished = false;
+    actCancelFade();
     actSetOpen(true);
   }
   if (running) {
