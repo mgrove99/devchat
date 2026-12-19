@@ -6,9 +6,10 @@
   --txt: #e8ecf4;
   --dim: #8b95ab;
   --accent: #4f9dff;
-  /* Scrollbar thumbs — neutral blue-gray, NOT accent: the accent is
-     also the user-bubble color and the thumbs camouflaged into it. */
-  --sb: #a8b4c8;
+  /* Scrollbar thumbs — violet: nothing else on screen is purple, so the
+     rails can't blend into text (blue-gray did), bubbles (accent blue),
+     panels (navy), or status colors (green/amber/red). */
+  --sb: #a78bfa;
   --good: #35d07f;
   --warn: #f5b544;
   --bad: #ff6b6b;
