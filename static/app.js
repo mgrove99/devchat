@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "72";
+const APP_VERSION = "73";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -26,6 +26,7 @@ const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn"), remicChk = $("remicChk");
+const chatWrap = $("chatWrap"), chatRail = $("chatRail"), chatThumb = $("chatThumb");
 
 let seenIds = new Set();
 let lastSpoken = "";
@@ -1077,6 +1078,53 @@ paintSendButtons();
 stopSpeakBtn.onclick = () => stopDevin();
 replayBtn.onclick = () => { if (lastSpoken) speak(lastSpoken); };
 
+/* Custom always-on scrollbar: Android's overlay thumb fades ~1s after
+   scrolling and CSS can't pin it, so the rail is ours — a 10px overlay
+   at the chat's right edge, thumb synced to scrollTop. Draggable;
+   hidden when the chat fits. Refresh triggers cover every way
+   scrollHeight can change: scroll, appended messages, resizes,
+   late-loading images, and the font/width steppers. */
+function updateChatRail() {
+  const over = chat.scrollHeight - chat.clientHeight;
+  const show = over > 4;
+  chatThumb.style.display = show ? "" : "none";
+  if (!show) return;
+  const trackH = chatRail.clientHeight;
+  const th = Math.max(30, Math.round(trackH * chat.clientHeight / chat.scrollHeight));
+  chatThumb.style.height = th + "px";
+  const max = Math.max(1, trackH - th);
+  chatThumb.style.transform = "translateY(" + ((chat.scrollTop / over) * max) + "px";
+}
+chat.addEventListener("scroll", updateChatRail, { passive: true });
+chat.addEventListener("load", updateChatRail, true); // late images in replies
+new ResizeObserver(updateChatRail).observe(chat);    // viewport/keyboard/dock resize
+new MutationObserver(updateChatRail).observe(chat, { childList: true }); // msgs append/clear
+window.addEventListener("resize", updateChatRail);
+
+/* Thumb drag + track tap — same math as a native bar. */
+let railDrag = null;
+chatThumb.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  chatThumb.setPointerCapture(e.pointerId);
+  railDrag = {
+    y: e.clientY, top: chat.scrollTop,
+    k: (chat.scrollHeight - chat.clientHeight) /
+       Math.max(1, chatRail.clientHeight - chatThumb.offsetHeight),
+  };
+});
+chatThumb.addEventListener("pointermove", (e) => {
+  if (railDrag) chat.scrollTop = railDrag.top + (e.clientY - railDrag.y) * railDrag.k;
+});
+const railDragEnd = () => { railDrag = null; };
+chatThumb.addEventListener("pointerup", railDragEnd);
+chatThumb.addEventListener("pointercancel", railDragEnd);
+chatRail.addEventListener("pointerdown", (e) => {
+  if (e.target !== chatRail) return;
+  const r = chatRail.getBoundingClientRect();
+  chat.scrollTop = ((e.clientY - r.top) / r.height) * (chat.scrollHeight - chat.clientHeight);
+});
+updateChatRail();
+
 /* re-mic persists like mute/font/width — your hands-free preference is
    a setting, not a per-session thing. Default on. */
 remicChk.checked = localStorage.getItem("dvb_remic") !== "off";
@@ -1178,11 +1226,15 @@ function applyFont() {
   document.documentElement.style.setProperty("--chatfs", chatFs.toFixed(2));
   fontVal.textContent = Math.round(chatFs * 100) + "%";
   localStorage.setItem("dvb_fontfs", chatFs.toFixed(2));
+  updateChatRail();
 }
 function applyWidth() {
   document.documentElement.style.setProperty("--chatw", chatW + "%");
+  /* Wide-chat pan mode slides text under the rail zone — hide it. */
+  chatWrap.classList.toggle("wide", chatW > 100);
   wVal.textContent = chatW + "%";
   localStorage.setItem("dvb_chatw", chatW);
+  updateChatRail();
 }
 menuBtn.onclick = () => { menuSheet.hidden = false; };
 fontDown.onclick = () => { chatFs = Math.max(0.5, chatFs - 0.05); applyFont(); };
