@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "77";
+const APP_VERSION = "78";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1108,6 +1108,11 @@ function updateChatRail() {
 }
 chat.addEventListener("scroll", updateChatRail, { passive: true });
 chat.addEventListener("scroll", sbActivity, { passive: true });
+/* Gesture-level activity too — Android can coalesce or delay scroll
+   events during momentum, so the raw touch/pointer/wheel stream
+   brightens the thumbs directly instead of relying on scroll alone. */
+["touchmove", "pointermove", "wheel"].forEach((ev) =>
+  document.addEventListener(ev, sbActivity, { passive: true, capture: true }));
 chat.addEventListener("load", updateChatRail, true); // late images in replies
 new ResizeObserver(updateChatRail).observe(chat);    // viewport/keyboard/dock resize
 new MutationObserver(updateChatRail).observe(chat, { childList: true }); // msgs append/clear
@@ -1224,6 +1229,7 @@ let sbMode = localStorage.getItem("dvb_sbmode") === "dim" ? "dim" : "on";
 let sbIdle = Math.min(60, Math.max(1, parseInt(localStorage.getItem("dvb_sbidle"), 10) || 5));
 let sbDim = Math.min(95, Math.max(0, parseInt(localStorage.getItem("dvb_sbdim"), 10) || 25));
 let sbTimer = null, sbDimmed = false;
+const SB_LIT = "1";   // full brightness while there's scroll activity
 
 function sbApplyDim() {
   const o = (sbDim / 100).toFixed(2);
@@ -1233,8 +1239,8 @@ function sbApplyDim() {
 function sbActivity() {
   if (sbMode !== "dim") return;
   sbDimmed = false;
-  chatThumb.style.opacity = ".85";
-  chatThumbX.style.opacity = ".85";
+  chatThumb.style.opacity = SB_LIT;
+  chatThumbX.style.opacity = SB_LIT;
   clearTimeout(sbTimer);
   sbTimer = setTimeout(() => { sbDimmed = true; sbApplyDim(); }, sbIdle * 1000);
 }
@@ -1243,8 +1249,8 @@ function applySbMode() {
   if (sbMode === "dim") sbActivity();
   else {
     sbDimmed = false;
-    chatThumb.style.opacity = ".85";
-    chatThumbX.style.opacity = ".85";
+    chatThumb.style.opacity = SB_LIT;
+    chatThumbX.style.opacity = SB_LIT;
   }
 }
 function paintSbSheet() {
