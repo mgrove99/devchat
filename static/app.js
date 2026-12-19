@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "84";
+const APP_VERSION = "85";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -41,6 +41,9 @@ const usageLive = $("usageLive"), usagePick = $("usagePick"), usageDone = $("usa
 const chatWrap = $("chatWrap");
 const chatRail = $("chatRail"), chatThumb = $("chatThumb");
 const chatRailX = $("chatRailX"), chatThumbX = $("chatThumbX");
+const actBubble = $("actBubble"), actBubbleHead = $("actBubbleHead");
+const actBubbleLatest = $("actBubbleLatest"), actBubbleCount = $("actBubbleCount");
+const actBubbleList = $("actBubbleList");
 
 let seenIds = new Set();
 let lastSpoken = "";
@@ -65,10 +68,15 @@ let chimeSound = localStorage.getItem("dvb_chime_sound") || "classic";
 let chimeHoldChat = null;
 let chimeSuppressUntil = 0;
 let lastStatus = {};
-/* Live activity trail: which job the chat lines belong to + the signature
-   of the last line appended (a new line lands only when it changes). */
+/* Live activity bubble: which job the bubble belongs to + the signature
+   of the last step shown (a new step lands only when it changes), the
+   step list for the current turn, and whether the Done summary is up. */
 let actJob = null;
 let actSig = "";
+let actEntries = [];
+let actTotal = 0;
+let actExpanded = false;
+let actFinished = false;
 
 /* Bridge reachability: pollState failures used to be swallowed as "offline
    blips" — so a dead bridge looked exactly like an idle one. Consecutive
@@ -171,6 +179,10 @@ function resetChatView() {
   awaitingReply = false;
   actJob = null;
   actSig = "";
+  actEntries = [];
+  actTotal = 0;
+  actFinished = false;
+  actBubble.hidden = true;
 }
 
 function renderMsg(m) {
@@ -202,38 +214,84 @@ function renderMsg(m) {
   }
 }
 
-/* Live activity trail: while a Devin turn runs for the chat on screen,
-   each new tool-call title lands as a slim line in the transcript — a
-   visible "what is it doing" history instead of only the status bar.
+/* Live activity bubble: while a Devin turn runs for the chat on screen,
+   each new tool-call title lands inside a floating bubble pinned above
+   the dock — the step list stays visible so you watch it accumulate,
+   tap the head to collapse to just the latest step, and when the turn
+   ends it folds into a "✓ Done — N steps" summary you can tap to review.
    Client-side only (per view); the stored transcript is untouched. */
-function appendActLine(text) {
-  const div = document.createElement("div");
-  div.className = "msg act";
-  div.textContent = text;
-  chat.appendChild(div);
-  if (nearBottom()) chat.scrollTop = chat.scrollHeight;
+const ACT_MAX = 200;
+
+function actRender(latest) {
+  actBubbleLatest.textContent = latest;
+  actBubbleCount.textContent = actTotal > 1 ? actTotal + " steps" : "";
+  actBubbleCount.hidden = actTotal <= 1;
+  actBubbleList.textContent = "";
+  for (const t of actEntries) {
+    const row = document.createElement("div");
+    row.className = "act-bubble-row";
+    row.textContent = t;
+    actBubbleList.appendChild(row);
+  }
+  actBubbleList.scrollTop = actBubbleList.scrollHeight;
+}
+
+function actSetOpen(open) {
+  actExpanded = open;
+  actBubble.classList.toggle("open", open);
+  actBubbleHead.setAttribute("aria-expanded", String(open));
 }
 
 /* pollState calls this with THIS chat's pending jobs. A new job resets
-   the trail; each distinct activity title appends one line; a running
+   the bubble; each distinct activity title appends one step; a running
    job with no progress signal yet gets a single "working" marker, and a
-   queued job gets one "Queued" line. */
+   queued job gets one "Queued" step. */
 function updateActivityFeed(jobs) {
   const running = jobs.find((j) => j.status === "running");
   const queued = jobs.find((j) => j.status === "queued");
-  if (!running && !queued) { actJob = null; actSig = ""; return; }
+  if (!running && !queued) {
+    if (actEntries.length && !actFinished) {
+      /* Turn ended — fold to a Done summary; the step list stays one
+         tap away and the bubble waits for the next turn to replace it. */
+      actFinished = true;
+      actBubbleLatest.textContent =
+        "✓ Done — " + actTotal + " step" + (actTotal === 1 ? "" : "s");
+      actBubbleCount.hidden = true;
+      actSetOpen(false);
+    } else if (!actEntries.length) {
+      actBubble.hidden = true;
+    }
+    actJob = null;
+    actSig = "";
+    return;
+  }
   const job = running || queued;
-  if (job.id !== actJob) { actJob = job.id; actSig = ""; }
+  if (job.id !== actJob) {
+    actJob = job.id;
+    actSig = "";
+    actEntries = [];
+    actTotal = 0;
+    actFinished = false;
+    actSetOpen(true);
+  }
   if (running) {
     const line = (running.activity && running.activity.line) || "";
     const sig = "run:" + line;
     if (sig === actSig) return;
     actSig = sig;
-    appendActLine(line ? "⚙ " + line : "⚙ Devin is working…");
+    const text = line ? "⚙ " + line : "⚙ Devin is working…";
+    actEntries.push(text);
+    actTotal++;
+    if (actEntries.length > ACT_MAX) actEntries.shift();
+    actRender(text);
+    actBubble.hidden = false;
   } else {
     if (actSig === "queued") return;
     actSig = "queued";
-    appendActLine("… Queued — waiting for the current task");
+    actEntries.push("… Queued — waiting for the current task");
+    actTotal++;
+    actRender("… Queued — waiting for the current task");
+    actBubble.hidden = false;
   }
 }
 
@@ -1100,6 +1158,10 @@ function setStatusText(t, holdSec) {
 }
 
 /* ---------- wiring ---------- */
+/* Activity bubble head — tap folds/unfolds the step list (also reopens
+   the "✓ Done" summary to review what the turn did). */
+actBubbleHead.onclick = () => actSetOpen(!actExpanded);
+
 micBtn.onclick = () => {
   if (listening || wantListening) { xlog("mic stop tap"); stopMic(); return; }
   wantListening = true;
@@ -1316,6 +1378,10 @@ function placeRails() {
   chatRail.style.top = r.top + "px";
   chatRail.style.bottom = bottom + "px";
   chatRailX.style.bottom = bottom + "px";
+  /* Activity bubble rides the same fixed layer — its bottom edge sits
+     just above the horizontal rail, centered on the viewport so wide-
+     chat panning can't slide it off-screen. */
+  actBubble.style.bottom = Math.max(0, bottom + 16) + "px";
   /* Track height just changed — re-derive thumb size/position. */
   updateChatRail();
   updateRailX();
