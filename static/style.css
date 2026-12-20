@@ -221,16 +221,18 @@ body { display: flex; flex-direction: column; }
    visibly accumulates; tap the head to fold to the latest step. After
    the turn it collapses to a "✓ Done — N steps" summary that holds a
    few seconds then fades (tap to review while it's up). Translucent +
-   blurred so the chat stays readable behind it, and the head is a drag
-   handle — grab it to park the card anywhere (double-tap re-docks). */
+   blurred with an accent rim + glow so it reads as a floating card over
+   the chat, and the head is a drag handle — grab it to park the card
+   anywhere (double-tap re-docks). */
 .act-bubble {
   position: fixed; left: 50%; transform: translateX(-50%);
   z-index: 35; width: min(92vw, 26rem);
-  background: rgba(19, 26, 38, .30);
+  background: rgba(19, 26, 38, .45);
   -webkit-backdrop-filter: blur(10px) saturate(1.2);
   backdrop-filter: blur(10px) saturate(1.2);
-  border: 1px solid var(--line);
-  border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  border: 2px solid rgba(79, 157, 255, .55);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 16px rgba(79, 157, 255, .25);
   overflow: hidden;
   transition: opacity .45s ease;
   -webkit-user-select: none; user-select: none;
