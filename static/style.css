@@ -177,24 +177,28 @@ body { display: flex; flex-direction: column; }
    placeRails() in app.js to hug the chat area exactly. touch-action:
    none keeps thumb drags from turning into chat scrolls. */
 .chat-rail {
-  position: fixed; top: 0; bottom: 0; right: 0; width: 10px;
+  position: fixed; top: 0; bottom: 0; right: 0; width: var(--sbw, 10px);
   touch-action: none;
 }
 /* Horizontal twin — wide-chat mode makes the page the horizontal
    scroller, so this rail syncs to the body/document scroller. Stops
-   10px short of the right edge so it never overlaps the vertical rail. */
+   --sbw short of the right edge so it never overlaps the vertical rail. */
 .chat-rail-x {
-  position: fixed; left: 0; right: 10px; bottom: 0; height: 10px;
+  position: fixed; left: 0; right: var(--sbw, 10px); bottom: 0; height: var(--sbw, 10px);
   touch-action: none;
 }
 #chatThumb {
-  position: absolute; top: 0; left: 1px; right: 1px; min-height: 30px;
-  border-radius: 5px; background: var(--sb); opacity: .85;
+  position: absolute; top: 0;
+  left: max(1px, calc(var(--sbw, 10px) * .12));
+  right: max(1px, calc(var(--sbw, 10px) * .12)); min-height: 30px;
+  border-radius: calc(var(--sbw, 10px) * .45); background: var(--sb); opacity: .85;
 }
 #chatThumb:active { background: var(--txt); }
 #chatThumbX {
-  position: absolute; top: 1px; bottom: 1px; left: 0; min-width: 30px;
-  border-radius: 5px; background: var(--sb); opacity: .85;
+  position: absolute; left: 0; min-width: 30px;
+  top: max(1px, calc(var(--sbw, 10px) * .12));
+  bottom: max(1px, calc(var(--sbw, 10px) * .12));
+  border-radius: calc(var(--sbw, 10px) * .45); background: var(--sb); opacity: .85;
 }
 #chatThumbX:active { background: var(--txt); }
 /* Chat text scales with --chatfs (the aA stepper) — composer follows.
@@ -588,6 +592,43 @@ body { display: flex; flex-direction: column; }
 .menu-item.sb-off { opacity: .35; }
 .menu-val { min-width: 44px; text-align: center; font-weight: 800; font-size: 14px; }
 .font-done { width: 100%; padding: 9px; font-size: 13px; }
+
+/* Scrollbars sheet — width stepper + a full-range color chart: a
+   saturation/brightness square over a hue slider, so any color is one
+   drag away (no preset swatches). Cursor dots mark the current pick;
+   --sb-hue on .sb-sv retints the square's pure-hue edge live. */
+.sb-color-prev {
+  flex: none; width: 26px; height: 26px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--sb);
+}
+.sb-color-hex {
+  flex: none; font-size: 11px; font-weight: 800; color: var(--dim);
+  font-family: ui-monospace, Consolas, monospace;
+}
+.sb-picker { padding: 2px 2px 8px; }
+.sb-sv {
+  position: relative; height: 148px; border-radius: 12px;
+  border: 1px solid var(--line); touch-action: none; cursor: crosshair;
+  background:
+    linear-gradient(to top, #000, rgba(0, 0, 0, 0)),
+    linear-gradient(to right, #fff, hsl(var(--sb-hue, 265) 100% 50%));
+}
+.sb-hue {
+  position: relative; height: 20px; margin-top: 10px; border-radius: 10px;
+  border: 1px solid var(--line); touch-action: none; cursor: pointer;
+  background: linear-gradient(to right,
+    #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.sb-cur {
+  position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 0 4px rgba(0, 0, 0, .85);
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+.sb-cur-h {
+  position: absolute; top: 50%; width: 9px; height: 26px; border-radius: 4px;
+  border: 2px solid #fff; box-shadow: 0 0 4px rgba(0, 0, 0, .85);
+  transform: translate(-50%, -50%); pointer-events: none;
+}
 
 /* Settings = compact button grid. Toggles use .set-on (accent) — plain
    .on stays reserved for the composer's red mic state. */

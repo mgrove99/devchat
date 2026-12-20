@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=79" />
+  <link rel="stylesheet" href="static/style.css?v=82" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -106,9 +106,9 @@
           <span class="set-ico" aria-hidden="true">↔</span>
           <span class="set-lab">Width</span>
         </button>
-        <button id="actBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true" aria-label="Activity bubble">
+        <button id="actBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true" aria-label="Devin activity bubble">
           <span class="set-ico" aria-hidden="true">✦</span>
-          <span class="set-lab">Activity</span>
+          <span class="set-lab">Devin activity</span>
           <span class="set-state">On</span>
         </button>
         <button id="remicBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true">
@@ -130,7 +130,7 @@
         </button>
         <button id="chimeBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true">
           <span class="set-ico" aria-hidden="true">🔔</span>
-          <span class="set-lab">Done chime</span>
+          <span class="set-lab">Finished chime</span>
           <span class="set-state">On</span>
         </button>
         <button id="chimeSoundBtn" class="mini-btn set-btn" type="button" aria-label="Chime sound">
@@ -210,6 +210,23 @@
         <span id="sbDimVal" class="menu-val">25%</span>
         <button id="sbDimUp" class="mini-btn font-step" type="button">+</button>
       </div>
+      <div class="menu-item">
+        <span class="menu-ico">⇔</span>
+        <span class="menu-lab">Width</span>
+        <button id="sbWidthDown" class="mini-btn font-step" type="button">−</button>
+        <span id="sbWidthVal" class="menu-val">10px</span>
+        <button id="sbWidthUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <div class="menu-item">
+        <span class="menu-ico">🎨</span>
+        <span class="menu-lab">Color</span>
+        <span id="sbColorPrev" class="sb-color-prev" aria-hidden="true"></span>
+        <span id="sbColorHex" class="sb-color-hex">#a78bfa</span>
+      </div>
+      <div class="sb-picker">
+        <div id="sbSV" class="sb-sv" aria-label="Pick scrollbar color — drag on the chart"><div id="sbSVCur" class="sb-cur"></div></div>
+        <div id="sbHue" class="sb-hue" aria-label="Pick scrollbar hue — drag the rainbow"><div id="sbHueCur" class="sb-cur-h"></div></div>
+      </div>
       <button id="sbDone" class="mini-btn font-done" type="button">Done</button>
     </div>
   </div>
@@ -244,7 +261,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=91"></script>
+  <script src="static/app.js?v=92"></script>
   <script src="static/pull-refresh.js?v=19"></script>
 </body>
 </html>

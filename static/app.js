@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "91";
+const APP_VERSION = "92";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -28,6 +28,9 @@ const sbIdleRow = $("sbIdleRow"), sbIdleDown = $("sbIdleDown");
 const sbIdleVal = $("sbIdleVal"), sbIdleUp = $("sbIdleUp");
 const sbDimRow = $("sbDimRow"), sbDimDown = $("sbDimDown");
 const sbDimVal = $("sbDimVal"), sbDimUp = $("sbDimUp");
+const sbWidthDown = $("sbWidthDown"), sbWidthVal = $("sbWidthVal"), sbWidthUp = $("sbWidthUp");
+const sbSV = $("sbSV"), sbSVCur = $("sbSVCur"), sbHue = $("sbHue"), sbHueCur = $("sbHueCur");
+const sbColorPrev = $("sbColorPrev"), sbColorHex = $("sbColorHex");
 const fontBtn = $("fontBtn"), widthBtn = $("widthBtn");
 const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
@@ -1657,12 +1660,98 @@ placeRails();
 /* Scrollbar prefs (Settings → Scrollbars): "on" keeps both thumbs lit;
    "dim" holds full brightness for sbIdle seconds after the last scroll
    gesture, then drops them to sbDim percent — 0% is effectively hidden
-   (the rail still works, there's just nothing to see). */
+   (the rail still works, there's just nothing to see). Width (6–24px)
+   and thumb color are user-picked on the sheet's color chart. */
 let sbMode = localStorage.getItem("dvb_sbmode") === "dim" ? "dim" : "on";
 let sbIdle = Math.min(60, Math.max(1, parseInt(localStorage.getItem("dvb_sbidle"), 10) || 5));
 let sbDim = Math.min(95, Math.max(0, parseInt(localStorage.getItem("dvb_sbdim"), 10) || 25));
+let sbWidth = Math.min(24, Math.max(6, parseInt(localStorage.getItem("dvb_sbwidth"), 10) || 10));
+let sbColor = localStorage.getItem("dvb_sbcolor") || "#a78bfa";
+if (!/^#[0-9a-f]{6}$/i.test(sbColor)) sbColor = "#a78bfa";
 let sbTimer = null, sbDimmed = false;
 const SB_LIT = "1";   // full brightness while there's scroll activity
+
+/* Rail width rides --sbw, thumb color rides --sb — both live-update so
+   the change is visible even behind the sheet's translucent veil. */
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+function rgbToHex(r, g, b) {
+  const p = (v) => Math.round(v).toString(16).padStart(2, "0");
+  return "#" + p(r) + p(g) + p(b);
+}
+function rgbToHsv({ r, g, b }) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) {
+    if (mx === r) h = 60 * (((g - b) / d) % 6);
+    else if (mx === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  return { h, s: mx ? d / mx : 0, v: mx };
+}
+function hsvToRgb(h, s, v) {
+  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
+}
+let sbHSV = rgbToHsv(hexToRgb(sbColor));
+
+function paintSbPicker() {
+  sbSV.style.setProperty("--sb-hue", Math.round(sbHSV.h));
+  sbSVCur.style.left = (sbHSV.s * 100) + "%";
+  sbSVCur.style.top = ((1 - sbHSV.v) * 100) + "%";
+  sbHueCur.style.left = (sbHSV.h / 360 * 100) + "%";
+}
+function applySbStyle() {
+  const root = document.documentElement.style;
+  root.setProperty("--sbw", sbWidth + "px");
+  root.setProperty("--sb", sbColor);
+  sbColorPrev.style.background = sbColor;
+  sbColorHex.textContent = sbColor;
+  paintSbPicker();
+}
+function commitSbColor() {
+  const c = hsvToRgb(sbHSV.h, sbHSV.s, sbHSV.v);
+  sbColor = rgbToHex(c.r, c.g, c.b);
+  localStorage.setItem("dvb_sbcolor", sbColor);
+  applySbStyle();
+}
+/* Pointer drags on the color chart — setPointerCapture keeps the gesture
+   glued to the finger even when it slides off the square/slider. */
+function sbDrag(el, fn) {
+  let down = false;
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    down = true;
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    fn(e);
+  });
+  el.addEventListener("pointermove", (e) => { if (down) fn(e); });
+  const end = () => { down = false; };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+}
+sbDrag(sbSV, (e) => {
+  const r = sbSV.getBoundingClientRect();
+  sbHSV.s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  sbHSV.v = Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height));
+  commitSbColor();
+});
+sbDrag(sbHue, (e) => {
+  const r = sbHue.getBoundingClientRect();
+  sbHSV.h = Math.min(360, Math.max(0, ((e.clientX - r.left) / r.width) * 360));
+  commitSbColor();
+});
 
 function sbApplyDim() {
   const o = (sbDim / 100).toFixed(2);
@@ -1691,13 +1780,16 @@ function paintSbSheet() {
   sbModeDim.classList.toggle("on", sbMode === "dim");
   sbIdleVal.textContent = sbIdle + "s";
   sbDimVal.textContent = sbDim + "%";
+  sbWidthVal.textContent = sbWidth + "px";
   sbIdleRow.classList.toggle("sb-off", sbMode !== "dim");
   sbDimRow.classList.toggle("sb-off", sbMode !== "dim");
+  applySbStyle();
 }
 function saveSb() {
   localStorage.setItem("dvb_sbmode", sbMode);
   localStorage.setItem("dvb_sbidle", String(sbIdle));
   localStorage.setItem("dvb_sbdim", String(sbDim));
+  localStorage.setItem("dvb_sbwidth", String(sbWidth));
 }
 applySbMode();
 
@@ -1940,8 +2032,11 @@ sbIdleDown.onclick = () => { sbIdle = Math.max(1, sbIdle - 1); saveSb(); paintSb
 sbIdleUp.onclick = () => { sbIdle = Math.min(60, sbIdle + 1); saveSb(); paintSbSheet(); };
 sbDimDown.onclick = () => { sbDim = Math.max(0, sbDim - 5); saveSb(); paintSbSheet(); if (sbDimmed) sbApplyDim(); };
 sbDimUp.onclick = () => { sbDim = Math.min(95, sbDim + 5); saveSb(); paintSbSheet(); if (sbDimmed) sbApplyDim(); };
+sbWidthDown.onclick = () => { sbWidth = Math.max(6, sbWidth - 1); saveSb(); applySbStyle(); paintSbSheet(); };
+sbWidthUp.onclick = () => { sbWidth = Math.min(24, sbWidth + 1); saveSb(); applySbStyle(); paintSbSheet(); };
 applyFont();
 applyWidth();
+applySbStyle();
 
 function pickRow(nameHtml, descText, chipHtml) {
   return (
