@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "90";
+const APP_VERSION = "91";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -17,7 +17,7 @@ const composerSheet = $("composerSheet"), composerText = $("composerText");
 const composerState = $("composerState"), composerDone = $("composerDone");
 const composerClear = $("composerClear");
 const composerMic = $("composerMic"), composerSend = $("composerSend");
-const menuBtn = $("menuBtn"), menuSheet = $("menuSheet"), menuDone = $("menuDone");
+const menuBtn = $("menuBtn"), menuSheet = $("menuSheet");
 const probBtn = $("probBtn"), probSheet = $("probSheet"), probList = $("probList");
 const probLog = $("probLog"), probRecheck = $("probRecheck");
 const probStop = $("probStop"), probDone = $("probDone");
@@ -1919,7 +1919,6 @@ fontDown.onclick = () => { chatFs = Math.max(0.5, chatFs - 0.05); applyFont(); }
 fontUp.onclick = () => { chatFs = Math.min(2, chatFs + 0.05); applyFont(); };
 wDown.onclick = () => { chatW = Math.max(30, chatW - 1); applyWidth(); };
 wUp.onclick = () => { chatW = Math.min(160, chatW + 1); applyWidth(); };
-menuDone.onclick = () => { menuSheet.hidden = true; };
 menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.hidden = true; };
 fontBtn.onclick = () => { sizeSheet.hidden = false; };
 widthBtn.onclick = () => { widthSheet.hidden = false; };
