@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=78" />
+  <link rel="stylesheet" href="static/style.css?v=79" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -105,6 +105,11 @@
         <button id="widthBtn" class="mini-btn set-btn" type="button" aria-label="Chat width">
           <span class="set-ico" aria-hidden="true">↔</span>
           <span class="set-lab">Width</span>
+        </button>
+        <button id="actBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true" aria-label="Activity bubble">
+          <span class="set-ico" aria-hidden="true">✦</span>
+          <span class="set-lab">Activity</span>
+          <span class="set-state">On</span>
         </button>
         <button id="remicBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true">
           <span class="set-ico" aria-hidden="true">🎙</span>
@@ -240,7 +245,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=89"></script>
+  <script src="static/app.js?v=90"></script>
   <script src="static/pull-refresh.js?v=19"></script>
 </body>
 </html>

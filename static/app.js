@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "89";
+const APP_VERSION = "90";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -34,7 +34,7 @@ const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const sizeSheet = $("sizeSheet"), widthSheet = $("widthSheet");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn");
-const remicBtn = $("remicBtn"), usageBtn = $("usageBtn");
+const remicBtn = $("remicBtn"), usageBtn = $("usageBtn"), actBtn = $("actBtn");
 const chimeBtn = $("chimeBtn"), chimeTest = $("chimeTest");
 const chimeSoundBtn = $("chimeSoundBtn"), chimeSheet = $("chimeSheet");
 const chimeList = $("chimeList"), chimeSave = $("chimeSave");
@@ -1727,6 +1727,20 @@ chimeBtn.onclick = () => {
 };
 chimeTest.onclick = playDoneChime;
 paintChime();
+
+/* Activity bubble visibility — off hides the floating status card even
+   while updateActivityFeed keeps its state fresh underneath. */
+let actBubbleOn = localStorage.getItem("dvb_actbubble") !== "off";
+function paintActBubble() {
+  setToggleState(actBtn, actBubbleOn);
+  actBubble.classList.toggle("off", !actBubbleOn);
+}
+actBtn.onclick = () => {
+  actBubbleOn = !actBubbleOn;
+  localStorage.setItem("dvb_actbubble", actBubbleOn ? "on" : "off");
+  paintActBubble();
+};
+paintActBubble();
 
 /* Chime sound picker — tap a row to preview it (plays instantly), the
    row highlights, and the small Save button keeps the pick. Closing via
