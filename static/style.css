@@ -558,7 +558,7 @@ body { display: flex; flex-direction: column; }
   flex: 1; width: 100%; resize: none;
   background: var(--panel-2); color: var(--txt);
   border: 1px solid var(--line); border-radius: 12px;
-  padding: 12px; font-size: calc(17px * var(--chatfs, 1)); line-height: 1.45;
+  padding: 12px; font-family: inherit; font-size: calc(15px * var(--chatfs, 1)); line-height: 1.45;
   overflow-y: auto;
 }
 #composerText.listening { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(79, 157, 255, .25); }
