@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=77" />
+  <link rel="stylesheet" href="static/style.css?v=78" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -95,46 +95,44 @@
   </div>
 
   <div id="menuSheet" class="sheet-veil" hidden>
-    <div class="sheet font-sheet" role="dialog" aria-label="Settings">
+    <div class="sheet set-sheet" role="dialog" aria-label="Settings">
       <div class="sheet-title">Settings<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
-      <div class="menu-item">
-        <span class="menu-ico"><span class="f-sm">a</span><span class="f-lg">A</span></span>
-        <span class="menu-lab">Text size</span>
-        <button id="fontDown" class="mini-btn font-step" type="button">−</button>
-        <span id="fontVal" class="menu-val">100%</span>
-        <button id="fontUp" class="mini-btn font-step" type="button">+</button>
-      </div>
-      <div class="menu-item">
-        <span class="menu-ico">↔</span>
-        <span class="menu-lab">Chat width</span>
-        <button id="wDown" class="mini-btn font-step" type="button">−</button>
-        <span id="wVal" class="menu-val">100%</span>
-        <button id="wUp" class="mini-btn font-step" type="button">+</button>
-      </div>
-      <div class="menu-item">
-        <span class="menu-ico">🎙</span>
-        <button id="remicBtn" class="mini-btn menu-act" type="button">Re-mic after reply</button>
-      </div>
-      <div class="menu-item">
-        <span class="menu-ico">🩺</span>
-        <button id="probBtn" class="mini-btn menu-act" type="button">What's happening</button>
-      </div>
-      <div class="menu-item">
-        <span class="menu-ico">≣</span>
-        <button id="sbBtn" class="mini-btn menu-act" type="button">Scrollbars</button>
-      </div>
-      <div class="menu-item">
-        <span class="menu-ico">◔</span>
-        <button id="usageBtn" class="mini-btn menu-act" type="button">Usage info</button>
-      </div>
-      <div class="menu-item">
-        <span class="menu-ico">🔔</span>
-        <button id="chimeBtn" class="mini-btn menu-act" type="button">Done chime</button>
-        <button id="chimeTest" class="mini-btn menu-test" type="button" title="Play the chime">Test</button>
-      </div>
-      <div class="menu-item">
-        <span class="menu-ico">🎵</span>
-        <button id="chimeSoundBtn" class="mini-btn menu-act" type="button">Chime sound</button>
+      <div class="set-grid">
+        <button id="fontBtn" class="mini-btn set-btn" type="button" aria-label="Text size">
+          <span class="set-ico" aria-hidden="true"><span class="f-sm">a</span><span class="f-lg">A</span></span>
+          <span class="set-lab">Text size</span>
+        </button>
+        <button id="widthBtn" class="mini-btn set-btn" type="button" aria-label="Chat width">
+          <span class="set-ico" aria-hidden="true">↔</span>
+          <span class="set-lab">Width</span>
+        </button>
+        <button id="remicBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true">
+          <span class="set-ico" aria-hidden="true">🎙</span>
+          <span class="set-lab">Re-mic</span>
+          <span class="set-state">On</span>
+        </button>
+        <button id="probBtn" class="mini-btn set-btn" type="button" aria-label="What's happening">
+          <span class="set-ico" aria-hidden="true">🩺</span>
+          <span class="set-lab">Problem</span>
+        </button>
+        <button id="sbBtn" class="mini-btn set-btn" type="button" aria-label="Scrollbars">
+          <span class="set-ico" aria-hidden="true">≣</span>
+          <span class="set-lab">Scrollbars</span>
+        </button>
+        <button id="usageBtn" class="mini-btn set-btn" type="button" aria-label="Usage info">
+          <span class="set-ico" aria-hidden="true">◔</span>
+          <span class="set-lab">Usage</span>
+        </button>
+        <button id="chimeBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true">
+          <span class="set-ico" aria-hidden="true">🔔</span>
+          <span class="set-lab">Done chime</span>
+          <span class="set-state">On</span>
+        </button>
+        <button id="chimeSoundBtn" class="mini-btn set-btn" type="button" aria-label="Chime sound">
+          <span class="set-ico" aria-hidden="true">🎵</span>
+          <span class="set-lab">Chime sound</span>
+          <span class="set-state" id="chimeSoundVal">…</span>
+        </button>
       </div>
       <div class="about-box">
         <img class="about-logo" src="static/devchat-wordmark.png?v=2" alt="DevChat logo" />
@@ -145,6 +143,30 @@
         </div>
       </div>
       <button id="menuDone" class="mini-btn font-done" type="button">Done</button>
+    </div>
+  </div>
+
+  <div id="sizeSheet" class="sheet-veil" hidden>
+    <div class="sheet font-sheet" role="dialog" aria-label="Text size">
+      <div class="sheet-title">Text size<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
+      <div class="stepper">
+        <button id="fontDown" class="mini-btn font-step" type="button">−</button>
+        <span id="fontVal" class="menu-val">100%</span>
+        <button id="fontUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <p class="stepper-hint">Chat and composer text size.</p>
+    </div>
+  </div>
+
+  <div id="widthSheet" class="sheet-veil" hidden>
+    <div class="sheet font-sheet" role="dialog" aria-label="Chat width">
+      <div class="sheet-title">Chat width<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
+      <div class="stepper">
+        <button id="wDown" class="mini-btn font-step" type="button">−</button>
+        <span id="wVal" class="menu-val">100%</span>
+        <button id="wUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <p class="stepper-hint">Widen the chat column — past 100% the page scrolls sideways.</p>
     </div>
   </div>
 
@@ -203,7 +225,10 @@
       <div class="sheet-title">Chime sound<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
       <div class="usage-pick-label">Tap a sound to hear it — Save keeps your pick</div>
       <div id="chimeList"></div>
-      <button id="chimeSave" class="mini-btn chime-save" type="button">Save</button>
+      <div class="chime-actions">
+        <button id="chimeTest" class="mini-btn" type="button" title="Play the saved chime">Test current</button>
+        <button id="chimeSave" class="mini-btn" type="button">Save</button>
+      </div>
     </div>
   </div>
 
@@ -215,7 +240,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=88"></script>
+  <script src="static/app.js?v=89"></script>
   <script src="static/pull-refresh.js?v=19"></script>
 </body>
 </html>

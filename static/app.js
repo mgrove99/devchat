@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "88";
+const APP_VERSION = "89";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -28,8 +28,10 @@ const sbIdleRow = $("sbIdleRow"), sbIdleDown = $("sbIdleDown");
 const sbIdleVal = $("sbIdleVal"), sbIdleUp = $("sbIdleUp");
 const sbDimRow = $("sbDimRow"), sbDimDown = $("sbDimDown");
 const sbDimVal = $("sbDimVal"), sbDimUp = $("sbDimUp");
+const fontBtn = $("fontBtn"), widthBtn = $("widthBtn");
 const fontVal = $("fontVal"), fontDown = $("fontDown"), fontUp = $("fontUp");
 const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
+const sizeSheet = $("sizeSheet"), widthSheet = $("widthSheet");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn");
 const remicBtn = $("remicBtn"), usageBtn = $("usageBtn");
@@ -1699,11 +1701,15 @@ function saveSb() {
 }
 applySbMode();
 
-/* re-mic toggle lives in Settings now — highlighted = on. */
-function paintRemic() {
-  remicBtn.classList.toggle("on", remic);
-  remicBtn.textContent = remic ? "Re-mic after reply — On" : "Re-mic after reply — Off";
+/* Settings toggles are compact buttons — .set-on is the accent highlight
+   (plain .on stays reserved for the composer's red mic state). */
+function setToggleState(btn, on) {
+  btn.classList.toggle("set-on", on);
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  const s = btn.querySelector(".set-state");
+  if (s) s.textContent = on ? "On" : "Off";
 }
+function paintRemic() { setToggleState(remicBtn, remic); }
 remicBtn.onclick = () => {
   remic = !remic;
   localStorage.setItem("dvb_remic", remic ? "on" : "off");
@@ -1713,10 +1719,7 @@ paintRemic();
 
 /* Done-chime toggle — highlighted = on. Test plays the sound even when
    the toggle is off (that's the point of a test). */
-function paintChime() {
-  chimeBtn.classList.toggle("on", chimeOn);
-  chimeBtn.textContent = chimeOn ? "Done chime — On" : "Done chime — Off";
-}
+function paintChime() { setToggleState(chimeBtn, chimeOn); }
 chimeBtn.onclick = () => {
   chimeOn = !chimeOn;
   localStorage.setItem("dvb_chime", chimeOn ? "on" : "off");
@@ -1734,7 +1737,8 @@ function chimeSoundName(key) {
   return s ? s.name : key;
 }
 function paintChimeSound() {
-  chimeSoundBtn.textContent = "Chime sound — " + chimeSoundName(chimeSound);
+  const v = chimeSoundBtn.querySelector(".set-state");
+  if (v) v.textContent = chimeSoundName(chimeSound);
 }
 function paintChimePick() {
   [...chimeList.children].forEach((row, i) => {
@@ -1847,6 +1851,7 @@ pickList.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     pickSheet.hidden = true; menuSheet.hidden = true;
+    sizeSheet.hidden = true; widthSheet.hidden = true;
     probSheet.hidden = true; probAutoOpened = false;
     sbSheet.hidden = true; usageSheet.hidden = true;
     chimeSheet.hidden = true;
@@ -1902,6 +1907,10 @@ wDown.onclick = () => { chatW = Math.max(30, chatW - 1); applyWidth(); };
 wUp.onclick = () => { chatW = Math.min(160, chatW + 1); applyWidth(); };
 menuDone.onclick = () => { menuSheet.hidden = true; };
 menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.hidden = true; };
+fontBtn.onclick = () => { sizeSheet.hidden = false; };
+widthBtn.onclick = () => { widthSheet.hidden = false; };
+sizeSheet.onclick = (e) => { if (e.target === sizeSheet) sizeSheet.hidden = true; };
+widthSheet.onclick = (e) => { if (e.target === widthSheet) widthSheet.hidden = true; };
 sbBtn.onclick = () => { menuSheet.hidden = true; paintSbSheet(); sbSheet.hidden = false; };
 sbDone.onclick = () => { sbSheet.hidden = true; };
 sbSheet.onclick = (e) => { if (e.target === sbSheet) sbSheet.hidden = true; };
