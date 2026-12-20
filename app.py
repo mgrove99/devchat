@@ -7,6 +7,7 @@ follow-up while Devin is still working.
 
 import os
 import queue
+import re
 import shutil
 import sys
 import threading
@@ -39,7 +40,7 @@ if getpass.getuser().lower() in ("system", "local service", "network service"):
     sys.exit(1)
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -51,6 +52,16 @@ import turn_control
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(_HERE, "static")
+ATTACH_DIR = os.path.join(_HERE, "attachments")
+ATTACH_MAX = 12 * 1024 * 1024
+ATTACH_ID_RE = re.compile(r"^[a-f0-9]{16}$")
+ATTACH_EXTS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
 PROJECTS_ROOT = os.environ.get("DEVIN_BRIDGE_PROJECTS", r"C:\Projects")
 
 app = FastAPI(title="Devin Voice Bridge")
@@ -165,10 +176,16 @@ def list_workspaces():
     return found
 
 
+class AttachmentBody(BaseModel):
+    id: str
+    name: str = ""
+
+
 class SendBody(BaseModel):
-    text: str
+    text: str = ""
     chat: str = ""
     interrupt: bool = False
+    attachments: list[AttachmentBody] = []
 
 
 class ChatBody(BaseModel):
@@ -209,6 +226,61 @@ def _log_tail(max_lines=25):
         return [l for l in tail.splitlines() if l.strip()][-max_lines:]
     except Exception:
         return []
+
+
+def _ensure_attach_dir():
+    os.makedirs(ATTACH_DIR, exist_ok=True)
+
+
+def _image_sig(data):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png", "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg", "image/jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif", "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp", "image/webp"
+    return None, None
+
+
+def _find_attachment(aid):
+    if not ATTACH_ID_RE.match(aid or "") or not os.path.isdir(ATTACH_DIR):
+        return None
+    for name in os.listdir(ATTACH_DIR):
+        if not name.startswith(aid + "."):
+            continue
+        ext = os.path.splitext(name)[1].lower()
+        mime = ATTACH_EXTS.get(ext)
+        if not mime:
+            continue
+        path = os.path.join(ATTACH_DIR, name)
+        if os.path.isfile(path):
+            return {
+                "id": aid,
+                "path": path,
+                "mime": mime,
+                "size": os.path.getsize(path),
+            }
+    return None
+
+
+def _clean_attach_name(name, fallback):
+    name = (name or fallback or "image").replace("\\", "/").split("/")[-1].strip()
+    return (name or fallback or "image")[:120]
+
+
+def _resolve_attachments(items):
+    items = list(items or [])
+    if len(items) > 8:
+        raise HTTPException(status_code=400, detail="Attach no more than 8 images.")
+    out = []
+    for item in items:
+        found = _find_attachment(item.id)
+        if not found:
+            raise HTTPException(status_code=400, detail="Attachment is missing — attach it again.")
+        out.append({**found, "name": _clean_attach_name(item.name, "image")})
+    return out
 
 
 @app.get("/api/diagnose")
@@ -276,11 +348,50 @@ def api_workspaces():
     return {"workspaces": list_workspaces(), "current": store.get("workspace")}
 
 
+@app.post("/api/attachments")
+async def api_attachment_upload(file: UploadFile = File(...)):
+    """Store one image for the next send. The file is validated by magic
+    bytes (PNG/JPEG/WebP/GIF only) — the browser's MIME type is not trusted."""
+    _ensure_attach_dir()
+    data = await file.read(ATTACH_MAX + 1)
+    if len(data) > ATTACH_MAX:
+        raise HTTPException(status_code=413, detail="Image is too large (12 MB max).")
+    ext, mime = _image_sig(data)
+    if not ext:
+        raise HTTPException(status_code=400, detail="Only PNG, JPEG, WebP, or GIF images can be attached.")
+    aid = uuid.uuid4().hex[:16]
+    path = os.path.join(ATTACH_DIR, aid + ext)
+    with open(path, "wb") as fh:
+        fh.write(data)
+    name = _clean_attach_name(file.filename, "screenshot" + ext)
+    return {
+        "id": aid,
+        "name": name,
+        "path": path,
+        "size": len(data),
+        "mime": mime,
+        "url": "api/attachments/" + aid,
+    }
+
+
+@app.get("/api/attachments/{aid}")
+def api_attachment_file(aid: str):
+    found = _find_attachment(aid)
+    if not found:
+        raise HTTPException(status_code=404, detail="Attachment not found.")
+    return FileResponse(
+        found["path"],
+        media_type=found["mime"],
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+    )
+
+
 @app.post("/api/send")
 def api_send(body: SendBody):
     _ensure_worker()
     text = body.text.strip()
-    if not text:
+    attachments = _resolve_attachments(body.attachments)
+    if not text and not attachments:
         return JSONResponse({"error": "empty"}, status_code=400)
     jid = uuid.uuid4().hex[:10]
     mode = store.get("mode") or runner.DEFAULT_MODE
@@ -293,6 +404,11 @@ def api_send(body: SendBody):
         # chat's queued/running work is cancelled and the new prompt
         # resumes the same session below. Other chats are untouched.
         _cancel_pending(chat_id, "■ Interrupted.")
+    prompt_text = text
+    if attachments:
+        paths = "\n".join(f"- {a['path']} ({a['name']})" for a in attachments)
+        note = "Attached image file(s) — open each with the read tool before answering:\n" + paths
+        prompt_text = (prompt_text + "\n\n" + note) if prompt_text else note
     with _jobs_lock:
         _jobs[jid] = {
             "id": jid,
@@ -301,7 +417,7 @@ def api_send(body: SendBody):
             "spoken": "",
             "error": "",
             "started": time.time(),
-            "prompt": text,
+            "prompt": prompt_text,
             "mode": mode,
             "model": model,
             "chat": chat_id,
@@ -310,8 +426,14 @@ def api_send(body: SendBody):
     control = turn_control.TurnControl()
     with _controls_lock:
         _controls[jid] = control
-    store.append_msg("user", text, chat_id)
-    _queue.put((jid, text, mode, model, workspace, session_id, control, chat_id))
+    display = text or ("📎 " + ", ".join(a["name"] for a in attachments))
+    store.append_msg(
+        "user",
+        display,
+        chat_id,
+        attachments=[{k: a[k] for k in ("id", "name", "size", "mime")} for a in attachments],
+    )
+    _queue.put((jid, prompt_text, mode, model, workspace, session_id, control, chat_id))
     return {"job_id": jid, "queued": _busy()}
 
 

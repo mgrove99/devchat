@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 state.json
+attachments/
 logs/
 bridge.log
 install-task.log

@@ -4,10 +4,12 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "92";
+const APP_VERSION = "93";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
+const attachBtn = $("attachBtn"), attachInput = $("attachInput"), attachStrip = $("attachStrip");
+const composerAttach = $("composerAttach"), composerAttachStrip = $("composerAttachStrip");
 const micBtn = $("micBtn"), micLabel = $("micLabel"), modeBtn = $("modeBtn");
 const sendBtn = $("sendBtn"), wsBtn = $("wsBtn");
 const modelBadge = $("modelBadge"), chatBtn = $("chatBtn");
@@ -193,6 +195,152 @@ draft.addEventListener("input", stashDraft);
 setInterval(stashDraft, 1500); // recognizer writes draft.value without events
 addEventListener("pagehide", stashDraft);
 
+/* ---------- image attachments ----------
+   Paperclip uploads land in the bridge's attachments/ folder; the send
+   payload carries only {id,name}; the backend resolves the saved path and
+   adds it to the Devin prompt. Chips preview in both the dock strip and
+   the composer strip. */
+const ATTACH_MAX = 4;
+const ATTACH_MAX_BYTES = 12 * 1024 * 1024;
+let pendingAttachments = [];
+const attachmentUploads = new Set();
+
+function attachUrl(a) {
+  return a.url || (a.id ? "api/attachments/" + a.id : (a.preview || ""));
+}
+
+function paintAttachStrip(strip) {
+  if (!strip) return;
+  strip.innerHTML = "";
+  strip.hidden = !pendingAttachments.length;
+  pendingAttachments.forEach((a) => {
+    const chip = document.createElement("span");
+    chip.className = "attach-chip" + (a.status === "uploading" ? " uploading" : "");
+    const link = document.createElement("a");
+    link.href = a.preview || "#";
+    link.target = "_blank";
+    link.rel = "noopener";
+    const img = document.createElement("img");
+    img.src = a.preview || "";
+    img.alt = a.name || "attachment";
+    link.appendChild(img);
+    chip.appendChild(link);
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "attach-x";
+    x.textContent = "×";
+    x.title = "Remove attachment";
+    x.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      removeAttachment(a);
+    };
+    chip.appendChild(x);
+    strip.appendChild(chip);
+  });
+}
+
+function renderAttachStrips() {
+  paintAttachStrip(attachStrip);
+  paintAttachStrip(composerAttachStrip);
+}
+
+function removeAttachment(a) {
+  a.dead = true;
+  const i = pendingAttachments.indexOf(a);
+  if (i >= 0) pendingAttachments.splice(i, 1);
+  if (a.localUrl) { try { URL.revokeObjectURL(a.localUrl); } catch (_) {} }
+  renderAttachStrips();
+}
+
+function clearAttachments() {
+  pendingAttachments.slice().forEach(removeAttachment);
+}
+
+async function settleAttachments() {
+  if (attachmentUploads.size) await Promise.all([...attachmentUploads]);
+}
+
+function trackAttachmentUpload(p) {
+  attachmentUploads.add(p);
+  p.finally(() => attachmentUploads.delete(p));
+}
+
+function addAttachmentFile(file) {
+  if (!file) return;
+  if (pendingAttachments.length >= ATTACH_MAX) {
+    sysBubble("Attach no more than " + ATTACH_MAX + " images.", true);
+    return;
+  }
+  if (file.size > ATTACH_MAX_BYTES) {
+    sysBubble("Image is too large (12 MB max).", true);
+    return;
+  }
+  let localUrl = "";
+  try { localUrl = URL.createObjectURL(file); } catch (_) {}
+  const item = {
+    id: "",
+    name: file.name || "screenshot",
+    preview: localUrl,
+    localUrl,
+    status: "uploading",
+    size: file.size,
+    dead: false,
+  };
+  pendingAttachments.push(item);
+  renderAttachStrips();
+  const p = (async () => {
+    const fd = new FormData();
+    fd.append("file", file, file.name || "screenshot");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30000);
+    try {
+      const resp = await fetch("api/attachments", {
+        method: "POST",
+        body: fd,
+        redirect: "manual",
+        signal: ctrl.signal,
+      });
+      const meta = await resp.json().catch(() => ({}));
+      if (resp.type === "opaqueredirect" || (resp.status >= 300 && resp.status < 400)) {
+        const e = new Error("redirected to sign-in");
+        e.accessWall = true;
+        throw e;
+      }
+      if (!resp.ok) throw new Error(meta.detail || ("HTTP " + resp.status));
+      if (item.dead) return;
+      Object.assign(item, {
+        id: meta.id,
+        name: meta.name || item.name,
+        preview: meta.url || (meta.id ? "api/attachments/" + meta.id : item.preview),
+        url: meta.url,
+        status: "ready",
+        size: meta.size || item.size,
+        mime: meta.mime || "",
+      });
+      if (item.localUrl) { try { URL.revokeObjectURL(item.localUrl); } catch (_) {} item.localUrl = ""; }
+    } catch (e) {
+      if (!item.dead) {
+        removeAttachment(item);
+        sysBubble("Couldn't attach image — " + ((e && e.message) || e), true);
+      }
+    } finally {
+      clearTimeout(timer);
+      renderAttachStrips();
+    }
+  })();
+  trackAttachmentUpload(p);
+}
+
+attachBtn.onclick = () => attachInput.click();
+composerAttach.onclick = () => attachInput.click();
+attachInput.addEventListener("change", () => {
+  const files = [...(attachInput.files || [])];
+  attachInput.value = "";
+  files.forEach(addAttachmentFile);
+});
+renderAttachStrips();
+
 /* Reload that lets a pending service-worker update take over first —
    the OLD worker can still swallow the navigation into its cache
    fallback, which is how "Log in again" used to appear to do nothing. */
@@ -284,6 +432,7 @@ function nearBottom() {
 function resetChatView() {
   seenIds.clear();
   chat.innerHTML = "";
+  clearAttachments();
   lastUserEl = null;
   awaitingReply = false;
   actJob = null;
@@ -307,6 +456,25 @@ function renderMsg(m) {
   } else {
     div.textContent = text;
   }
+  (m.attachments || []).forEach((att) => {
+    const wrap = document.createElement("a");
+    wrap.className = "msg-attach";
+    wrap.href = attachUrl(att);
+    wrap.target = "_blank";
+    wrap.rel = "noopener";
+    const img = document.createElement("img");
+    img.src = wrap.href;
+    img.alt = att.name || "attachment";
+    img.loading = "lazy";
+    wrap.appendChild(img);
+    if (att.name) {
+      const cap = document.createElement("span");
+      cap.className = "msg-attach-name";
+      cap.textContent = att.name;
+      wrap.appendChild(cap);
+    }
+    div.appendChild(wrap);
+  });
   chat.appendChild(div);
   if (m.role === "user") {
     lastUserEl = div;
@@ -831,8 +999,9 @@ let sendAfterFlush = false;
 let flushChat = "";   // chat the parked send belongs to — pinned at tap time
 
 async function send(text, flushed) {
+  await settleAttachments();
   text = (text || "").trim();
-  if (!text) return;
+  if (!text && !pendingAttachments.some((a) => a.id)) return;
   sendAfterFlush = false; // an explicit send disarms any parked one — no double-fire
   if (!flushed && (listening || finishing)) {
     sendAfterFlush = true;
@@ -873,6 +1042,10 @@ async function send(text, flushed) {
      base keeps already-sent text from resurrecting into the next
      draft on the next onresult — and sealing it keeps the still-
      flushing tail from refilling the box after the message is gone. */
+  const sendAttachmentItems = pendingAttachments.filter((a) => a.id);
+  pendingAttachments = pendingAttachments.filter((a) => !a.id);
+  renderAttachStrips();
+  const attachmentPayload = sendAttachmentItems.map((a) => ({ id: a.id, name: a.name }));
   composerSheet.hidden = true;
   draft.value = "";
   stashDraft();
@@ -893,12 +1066,14 @@ async function send(text, flushed) {
       /* interrupt:true — Devin-Desktop semantics: a send mid-turn takes
          over (this chat's running work is cancelled, same session
          resumes). Other chats' jobs are untouched. */
-      body: JSON.stringify({ text, chat: sendChat, interrupt: true }),
+      body: JSON.stringify({ text, chat: sendChat, interrupt: true, attachments: attachmentPayload }),
       redirect: "manual",
     }));
   } catch (e) {
-    /* Bridge down or sign-in wall — don't eat the message: put it back. */
+    /* Bridge down or sign-in wall — don't eat the message or images: put them back. */
     if (!draft.value) { draft.value = text; stashDraft(); }
+    pendingAttachments = sendAttachmentItems.concat(pendingAttachments);
+    renderAttachStrips();
     if (e && e.accessWall) {
       pollWall = true;
       bridgeDown = true;
@@ -1473,6 +1648,7 @@ composerDone.onclick = closeComposer;
 composerClear.onclick = () => {
   draft.value = "";
   composerText.value = "";
+  clearAttachments();
   if (rec) rec.base = "";
   sendAfterFlush = false;
   stashDraft();

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=82" />
+  <link rel="stylesheet" href="static/style.css?v=83" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -43,11 +43,15 @@
 
   <div id="statusBar" class="status-bar" hidden></div>
 
+  <input id="attachInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+
   <footer class="dock">
     <div class="draft-row">
+      <button id="attachBtn" class="mini-btn attach-btn" type="button" title="Attach image" aria-label="Attach image">📎</button>
       <input id="draft" type="text" placeholder="Type or edit" autocomplete="off" />
       <button id="sendBtn" class="mini-btn" type="button">Send</button>
     </div>
+    <div id="attachStrip" class="attach-strip" hidden></div>
     <div class="controls">
       <button id="micBtn" class="mic-btn" type="button" aria-pressed="false">
         <span class="mic-ico">🎙</span>
@@ -71,8 +75,10 @@
           <button id="composerDone" class="mini-btn composer-x" type="button" title="Close">✕</button>
         </span>
       </div>
+      <div id="composerAttachStrip" class="attach-strip" hidden></div>
       <textarea id="composerText" placeholder="Speak or type…"></textarea>
       <div class="composer-actions">
+        <button id="composerAttach" class="mini-btn composer-attach" type="button" title="Attach image" aria-label="Attach image">📎</button>
         <button id="composerMic" class="mini-btn" type="button">🎙 Start mic</button>
         <button id="composerSend" class="mini-btn" type="button" title="Send">↑</button>
       </div>
@@ -261,7 +267,7 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=92"></script>
+  <script src="static/app.js?v=93"></script>
   <script src="static/pull-refresh.js?v=19"></script>
 </body>
 </html>

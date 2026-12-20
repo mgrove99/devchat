@@ -139,12 +139,15 @@ def chats_list():
         ]
 
 
-def append_msg(role, text, chat_id=None):
+def append_msg(role, text, chat_id=None, attachments=None):
     with _lock:
         st = _load()
         st["counter"] += 1
         c = _chat(chat_id)
-        c["transcript"].append({"id": st["counter"], "role": role, "text": text})
+        msg = {"id": st["counter"], "role": role, "text": text}
+        if attachments:
+            msg["attachments"] = attachments
+        c["transcript"].append(msg)
         c["transcript"] = c["transcript"][-MAX_TRANSCRIPT:]
         cid = st["counter"]
     save()

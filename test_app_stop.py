@@ -39,7 +39,7 @@ class AppStopTest(unittest.TestCase):
         with patch.object(app.store, "append_msg", lambda *args: None):
             result = app.api_stop()
 
-        self.assertEqual(result, {"stopped": 2})
+        self.assertEqual(result, {"stopped": 2, "chat": None})
         self.assertTrue(queued_control.cancelled())
         self.assertTrue(running_control.cancelled())
         with app._jobs_lock:
