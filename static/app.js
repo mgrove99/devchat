@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "87";
+const APP_VERSION = "88";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -125,6 +125,97 @@ function checkWall(resp) {
     throw e;
   }
   return resp;
+}
+
+/* ---------- return-to-app refresh ----------
+   Hidden tabs throttle timers to ~1/min, so a phone left in a pocket
+   comes back minutes stale: wall/down flags tripped by throttled polls,
+   replies that landed unheard, warning bubbles posted while nobody was
+   looking. Coming back: resync immediately, wake parked job pollers,
+   and let one fresh poll heal a flagged outage before its warnings
+   count — a blip that recovers in seconds never becomes a message. */
+let hiddenAt = 0;
+let resumeTimer = null;
+let resumeGrace = false;   // first successful poll after a resume
+let downSince = 0;         // when the current bridgeDown episode began
+let probAutoOpened = false; // problem sheet was popped by the app, not the user
+const liveJobs = new Set();    // job ids this window still owes a pollJob
+const jobPolling = new Set();  // jids with a live pollJob loop
+const jobKicks = new Map();    // jid -> wake fn parked inside jobSleep
+
+function onAppResume() {
+  if (document.hidden) return;
+  clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => {
+    resumeTimer = null;
+    const away = hiddenAt ? Math.round((Date.now() - hiddenAt) / 1000) : 0;
+    hiddenAt = 0;
+    xlog("resume away=" + away + "s down=" + bridgeDown);
+    /* Wake job pollers parked in their 2s sleep — a reply that landed
+       while we were away gets handled (and spoken) right now. */
+    for (const jid of liveJobs) { const k = jobKicks.get(jid); if (k) k(); }
+    resumeGrace = true;
+    pollState();
+  }, 400);
+}
+
+/* pollJob's 2s cadence parks in jobSleep so a resume can wake it
+   instantly instead of waiting out a throttled timer. */
+function jobSleep(jid, ms) {
+  return new Promise((res) => {
+    const t = setTimeout(() => { jobKicks.delete(jid); res(); }, ms);
+    jobKicks.set(jid, () => { clearTimeout(t); jobKicks.delete(jid); res(); });
+  });
+}
+
+/* Unsent words survive reloads (wall auto-reload, pull-refresh, crash) —
+   the draft box is the one thing worse to lose than a stale message. */
+const DRAFT_KEY = "dvb_draft";
+function stashDraft() {
+  try {
+    const v = draft.value || "";
+    if (v) sessionStorage.setItem(DRAFT_KEY, v);
+    else sessionStorage.removeItem(DRAFT_KEY);
+  } catch (_) {}
+}
+function restoreDraft() {
+  try {
+    const v = sessionStorage.getItem(DRAFT_KEY) || "";
+    if (v && !draft.value) draft.value = v;
+  } catch (_) {}
+}
+draft.addEventListener("input", stashDraft);
+setInterval(stashDraft, 1500); // recognizer writes draft.value without events
+addEventListener("pagehide", stashDraft);
+
+/* Reload that lets a pending service-worker update take over first —
+   the OLD worker can still swallow the navigation into its cache
+   fallback, which is how "Log in again" used to appear to do nothing. */
+function softReload() {
+  stashDraft();
+  const go = () => setTimeout(() => location.reload(), 300);
+  if (!("serviceWorker" in navigator)) return go();
+  navigator.serviceWorker.getRegistration()
+    .then((reg) => (reg ? reg.update().catch(() => {}) : null))
+    .then(() => new Promise((r) => setTimeout(r, 700)))
+    .then(go)
+    .catch(go);
+}
+
+/* A real Cloudflare Access wall can only be fixed by a reload — it lands
+   on the Access sign-in, then back on the app. Do it automatically,
+   guarded to once per 2 min per tab so a false positive can't loop. */
+const WALL_RELOAD_KEY = "dvb_wall_reload";
+function maybeWallReload() {
+  try {
+    const last = Number(sessionStorage.getItem(WALL_RELOAD_KEY) || 0);
+    if (Date.now() - last < 120000) return;
+    sessionStorage.setItem(WALL_RELOAD_KEY, String(Date.now()));
+    /* One-shot mic intent across the sign-in round-trip. */
+    sessionStorage.setItem("dvb_resume_mic", wantListening ? "1" : "0");
+  } catch (_) { return; }
+  xlog("access wall — auto reload for sign-in");
+  softReload();
 }
 
 function fmtAge(secs) {
@@ -405,9 +496,26 @@ async function pollState() {
     pollWall = false;
     pollErrStatus = 0;
     if (bridgeDown) {
+      const downFor = downSince ? Date.now() - downSince : 0;
+      const autoSheet = probAutoOpened;
+      downSince = 0;
+      probAutoOpened = false;
       bridgeDown = false;
       downNotified = false;
-      sysBubble("Bridge is back — reconnected.");
+      /* Heal quietly: warnings posted during the outage are DOM-only —
+         a short blip erases itself instead of leaving "something didn't
+         happen" messages in the transcript, and the auto-opened problem
+         sheet closes rather than showing a stale diagnosis. The "back
+         online" bubble is reserved for real outages (>90s). */
+      chat.querySelectorAll(".msg.sys-warn").forEach((n) => n.remove());
+      if (downFor > 90000) sysBubble("Bridge is back — reconnected.");
+      if (autoSheet && !probSheet.hidden) probSheet.hidden = true;
+    }
+    if (resumeGrace) {
+      /* First good poll after a resume wipes warnings posted while
+         hidden — they describe a moment that no longer exists. */
+      resumeGrace = false;
+      chat.querySelectorAll('.msg.sys-warn[data-hid="1"]').forEach((n) => n.remove());
     }
     pollFails = 0;
     if (reqChat !== chatId) return; // switched mid-flight — drop stale state
@@ -446,17 +554,22 @@ async function pollState() {
     pollWall = !!e.accessWall;
     pollErrStatus = e.httpStatus || 0;
     pollFails++;
+    /* A redirect wall while we're looking at the screen auto-reloads
+       into the Access sign-in — no need to find the button. */
+    if (e.accessWall && !document.hidden) maybeWallReload();
     if (pollFails === 2 || pollFails % 20 === 0)
       xlog("pollState fail #" + pollFails + (pollWall ? " [sign-in wall]" : "") + ": " + e);
     if (pollFails >= 2 && !bridgeDown) {
       bridgeDown = true;
+      downSince = Date.now();
       setStatus(lastStatus);
-      sysBubble("Can't reach the bridge — taps won't go through until it's back. Tap the red bar for details.");
+      sysBubble("Can't reach the bridge — taps won't go through until it's back. Tap the red bar for details.", true);
       /* Some feedback is better than none: open the problem sheet once per
          outage, unless another sheet has the user's attention. */
       if (!downNotified && pickSheet.hidden && menuSheet.hidden &&
           composerSheet.hidden && switchVeil.hidden && sbSheet.hidden) {
         downNotified = true;
+        probAutoOpened = true;
         openProblemSheet();
       }
     }
@@ -757,6 +870,7 @@ async function send(text, flushed) {
      flushing tail from refilling the box after the message is gone. */
   composerSheet.hidden = true;
   draft.value = "";
+  stashDraft();
   /* Seal THIS session instance (token, not the object — the re-mic
      restart reuses the same recognizer, so a plain flag would mute the
      fresh session too). Late flush words can't refill the draft. */
@@ -779,24 +893,27 @@ async function send(text, flushed) {
     }));
   } catch (e) {
     /* Bridge down or sign-in wall — don't eat the message: put it back. */
-    if (!draft.value) draft.value = text;
+    if (!draft.value) { draft.value = text; stashDraft(); }
     if (e && e.accessWall) {
       pollWall = true;
       bridgeDown = true;
+      if (!downSince) downSince = Date.now();
+      probAutoOpened = true;
       setStatus(lastStatus);
-      sysBubble("Sign-in expired — the message didn't go through. Tap the red bar.");
+      sysBubble("Sign-in expired — the message didn't go through. Tap the red bar.", true);
       openProblemSheet();
     } else {
       if (e && e.httpStatus) pollErrStatus = e.httpStatus;
       sysBubble("Send failed — " +
         (e && e.httpStatus ? "portal answered HTTP " + e.httpStatus + "."
-                           : "can't reach the bridge."));
+                           : "can't reach the bridge."), true);
       setStatus(lastStatus);
     }
     return;
   }
   if (!r.ok) return;
   const { job_id } = await r.json();
+  if (job_id) liveJobs.add(job_id);
   pollState();
   pollJob(job_id);
 }
@@ -932,35 +1049,43 @@ function maybeDoneChime() {
 );
 
 async function pollJob(jid) {
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 2000));
-    pollState();
-    let j;
-    try { j = await (await fetch("api/job/" + jid)).json(); }
-    catch (_) { continue; }
-    if (j.status === "done") {
-      /* The reply belongs to a chat this window isn't showing (switched
-         mid-turn, or a second window): no voice, no re-mic beep — just a
-         silent note naming where it landed. */
-      if (j.chat && chatId && j.chat !== chatId) {
-        const row = chatCatalog.find((c) => c.id === j.chat);
-        setStatusText("Reply landed in " + ((row && row.title) || j.chat) + ".", 8);
+  /* One loop per job — a resume kick must not stack a second poller. */
+  if (jobPolling.has(jid)) return;
+  jobPolling.add(jid);
+  try {
+    for (;;) {
+      await jobSleep(jid, 2000);
+      pollState();
+      let j;
+      try { j = await (await fetch("api/job/" + jid)).json(); }
+      catch (_) { continue; }
+      if (j.status === "done") {
+        /* The reply belongs to a chat this window isn't showing (switched
+           mid-turn, or a second window): no voice, no re-mic beep — just a
+           silent note naming where it landed. */
+        if (j.chat && chatId && j.chat !== chatId) {
+          const row = chatCatalog.find((c) => c.id === j.chat);
+          setStatusText("Reply landed in " + ((row && row.title) || j.chat) + ".", 8);
+          return;
+        }
+        const spoken = j.spoken || sanitizeForSpeech(j.text || "");
+        if (spoken) speak(spoken);
+        else afterSpeech();
         return;
       }
-      const spoken = j.spoken || sanitizeForSpeech(j.text || "");
-      if (spoken) speak(spoken);
-      else afterSpeech();
-      return;
+      if (j.status === "cancelled") {
+        setStatusText("Stopped.");
+        return;
+      }
+      if (j.status === "error") {
+        if (!(j.chat && chatId && j.chat !== chatId))
+          speak("Sorry, Devin hit an error. " + (j.error || "").slice(0, 160));
+        return;
+      }
     }
-    if (j.status === "cancelled") {
-      setStatusText("Stopped.");
-      return;
-    }
-    if (j.status === "error") {
-      if (!(j.chat && chatId && j.chat !== chatId))
-        speak("Sorry, Devin hit an error. " + (j.error || "").slice(0, 160));
-      return;
-    }
+  } finally {
+    jobPolling.delete(jid);
+    liveJobs.delete(jid);
   }
 }
 
@@ -1241,10 +1366,14 @@ function micFail(msg) {
 }
 
 /* Mic failures are too important for the small status line alone — drop a
-   visible bubble in the transcript like the "■ Stopped." markers. */
-function sysBubble(text) {
+   visible bubble in the transcript like the "■ Stopped." markers.
+   warn=true marks outage/send-failure noise: those erase themselves when
+   the bridge heals or when the first good poll lands after a resume, so
+   a background blip never leaves "something didn't happen" messages. */
+function sysBubble(text, warn) {
   const div = document.createElement("div");
-  div.className = "msg sys";
+  div.className = "msg sys" + (warn ? " sys-warn" : "");
+  if (warn) div.dataset.hid = document.hidden ? "1" : "";
   div.textContent = "⚠ " + text;
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
@@ -1341,6 +1470,7 @@ composerClear.onclick = () => {
   composerText.value = "";
   if (rec) rec.base = "";
   sendAfterFlush = false;
+  stashDraft();
   xlog("composer clear");
   if (!listening) composerText.focus();
 };
@@ -1643,19 +1773,31 @@ paintChimeSound();
 
 /* Two chats can be open in separate windows — only the one in front may
    use the mic or make sound. Going hidden: drop any session (wantListening
-   stays armed). Coming back: resume the mic like a reply just ended. */
+   stays armed). Coming back: resume the mic like a reply just ended,
+   and refresh state so a throttled background doesn't leave stale
+   errors or unheard replies behind. */
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
+    hiddenAt = Date.now();
+    stashDraft();
     speechSynthesis.cancel();
     clearTimeout(startTimer);
     restartPending = false;
     listening = false;
     if (rec) { try { rec.abort(); } catch (_) {} }
     paintMicUI();
-  } else if (wantListening && !listening && !restartPending && !micHold) {
-    startMic();
+  } else {
+    onAppResume();
+    if (wantListening && !listening && !restartPending && !micHold) {
+      startMic();
+    }
   }
 });
+/* Other ways the app comes back to the front — bfcache restore, network
+   return, window focus (browser tab / desktop PWA). Debounced inside. */
+addEventListener("pageshow", (e) => { if (e.persisted) onAppResume(); });
+addEventListener("online", onAppResume);
+addEventListener("focus", onAppResume);
 
 /* ---------- picker sheet (shared by mode / model / workspace) ---------- */
 const PICK_CAP = 300; // long catalogs render capped — the filter narrows the rest
@@ -1705,7 +1847,8 @@ pickList.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     pickSheet.hidden = true; menuSheet.hidden = true;
-    probSheet.hidden = true; sbSheet.hidden = true; usageSheet.hidden = true;
+    probSheet.hidden = true; probAutoOpened = false;
+    sbSheet.hidden = true; usageSheet.hidden = true;
     chimeSheet.hidden = true;
     closeComposer();
   }
@@ -1714,17 +1857,22 @@ document.addEventListener("keydown", (e) => {
 /* ---------- "What's happening" sheet — tap the status bar anytime it
    shows, or open it from Settings. Re-check re-polls; Stop reuses the
    same panic path as the dock ■ button. */
-statusBar.onclick = () => openProblemSheet();
-probBtn.onclick = () => { menuSheet.hidden = true; openProblemSheet(); };
-probDone.onclick = () => { probSheet.hidden = true; };
-probSheet.onclick = (e) => { if (e.target === probSheet) probSheet.hidden = true; };
-probRecheck.onclick = () => { pollState(); openProblemSheet(); };
+statusBar.onclick = () => { probAutoOpened = false; openProblemSheet(); };
+probBtn.onclick = () => { probAutoOpened = false; menuSheet.hidden = true; openProblemSheet(); };
+probRecheck.onclick = () => { probAutoOpened = false; pollState(); openProblemSheet(); };
 /* Reload is the fix for the sign-in wall (lands on the Access login,
-   which bounces back to the app after login) and a safe retry otherwise. */
-probLogin.onclick = () => location.reload();
+   which bounces back to the app after login) and a safe retry otherwise.
+   softReload lets a pending SW update take over so the navigation can't
+   be swallowed by the old worker's cache fallback. */
+probLogin.onclick = () => softReload();
 probStop.onclick = async () => {
+  probAutoOpened = false;
   await stopSpeakBtn.onclick();
   setTimeout(openProblemSheet, 1200);
+};
+probDone.onclick = () => { probSheet.hidden = true; probAutoOpened = false; };
+probSheet.onclick = (e) => {
+  if (e.target === probSheet) { probSheet.hidden = true; probAutoOpened = false; }
 };
 
 /* ---------- settings tray (⋮) — text size + chat width steppers,
@@ -2256,6 +2404,17 @@ paintUsagePick();
 /* ---------- boot ---------- */
 $("aboutVer").textContent = "v" + APP_VERSION;
 xlog("app boot v" + APP_VERSION + " standalone=" + STANDALONE_PWA + " host=" + location.host);
+restoreDraft();
+try {
+  /* One-shot mic intent carried through an auto sign-in reload —
+     consumed here so it can't arm the mic on a later manual open. */
+  if (sessionStorage.getItem("dvb_resume_mic") === "1") {
+    wantListening = true;
+    paintMicUI();
+    startMic();
+  }
+  sessionStorage.removeItem("dvb_resume_mic");
+} catch (_) {}
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("static/sw.js", { scope: "./" }).catch(() => {});
   /* Dead leftover registrations (e.g. an old default-scope /static/ worker

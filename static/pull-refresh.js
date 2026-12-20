@@ -100,7 +100,10 @@
       ind.classList.add("ptr-ready");
       ico.textContent = "↻";
       ico.classList.add("ptr-spin");
-      location.reload();
+      /* softReload lets a pending SW update take over first — the old
+         worker could swallow this navigation into its cache fallback. */
+      if (window.softReload) window.softReload();
+      else location.reload();
       return;
     }
     reset();
