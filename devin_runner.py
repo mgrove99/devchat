@@ -93,6 +93,36 @@ def build_prompt(text, mode):
 _models_cache = {"at": 0.0, "models": []}
 MODELS_TTL = 300
 
+# `devin models list` doesn't report vision support, so we keep a curated
+# map. Verified by test turns on 2026-12-20: swe-2-1 and swe-2 read images,
+# swe-2-flash does not. Frontier families (Claude/GPT/Gemini/Grok/Kimi)
+# are multimodal; unlisted families stay None = unknown.
+IMAGE_OK_FAMILIES = {
+    "swe-2-1", "swe-2",
+    "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5",
+    "claude-opus-4.7", "claude-opus-4.8", "claude-opus-5",
+    "claude-5-fable", "claude-fable-5-1", "claude-sonnet-5",
+    "claude-haiku-5-5", "claude-opus-4.6", "claude-sonnet-4.6",
+    "gpt-6-3-astra", "gpt-6-2-astra", "gpt-6-astra", "gpt-6-sol",
+    "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+    "gpt-6-2-sol", "gpt-6-1-sol", "gpt-6-1-terra",
+    "gpt-5.4", "gpt-5.5", "gpt-5.4-mini",
+    "gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash",
+    "gemini-3.6-flash", "gemini-3.7-flash", "gemini-4-argon",
+    "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium",
+    "grok-4-6", "grok-4-7", "kimi-k3-1-pro", "kimi-k3", "kimi-k2.6",
+    "kimi-k2.7",
+}
+IMAGE_NO_FAMILIES = {"swe-2-flash", "swe-1.6", "swe-1.7"}
+
+
+def _image_support(family_uid):
+    if family_uid in IMAGE_OK_FAMILIES:
+        return True
+    if family_uid in IMAGE_NO_FAMILIES:
+        return False
+    return None
+
 
 def list_models():
     """Flatten `devin models list --format json` into picker rows (cached ~5 min)."""
@@ -116,6 +146,7 @@ def list_models():
     out = []
     for fam in data.get("families") or []:
         flabel = fam.get("family_label") or ""
+        fuuid = (fam.get("family_uid") or "").lower()
         for v in fam.get("variants") or []:
             out.append(
                 {
@@ -126,6 +157,7 @@ def list_models():
                     "tier": v.get("cost_tier") or "",
                     "new": bool(v.get("is_new")),
                     "beta": bool(v.get("is_beta")),
+                    "img": _image_support(fuuid),
                 }
             )
     # Free tier first — that's what this account uses — then family/label order.

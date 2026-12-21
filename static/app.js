@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "95";
+const APP_VERSION = "96";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -2370,11 +2370,21 @@ async function loadModels() {
   } catch (_) { /* offline blip */ }
 }
 
+function clipHtml(m) {
+  if (!m || m.img === undefined) return "";
+  if (m.img === null)
+    return ' <span class="clip unk" title="image support unknown">📎</span>';
+  const cls = m.img ? "clip ok" : "clip no";
+  const tip = m.img ? "can view images" : "no image support";
+  return ` <span class="${cls}" title="${tip}">📎</span>`;
+}
+
 function setBadge() {
   const m = modelCatalog.find((x) => x.uid === currentModelUid);
-  modelBadge.textContent = m
-    ? m.label + (m.tier ? " · " + m.tier : "")
-    : currentModelUid || "Model…";
+  modelBadge.innerHTML =
+    (m
+      ? esc(m.label) + (m.tier ? " · " + esc(m.tier) : "")
+      : esc(currentModelUid || "Model…")) + clipHtml(m);
   modelBadge.className =
     "model-badge" + (m && m.tier ? " tier-" + tierClass(m.tier) : "");
 }
@@ -2386,7 +2396,8 @@ modelBadge.onclick = () =>
     currentModelUid,
     (m) =>
       pickRow(
-        esc(m.label) + (m.new ? ' <span class="chip new">NEW</span>' : "") +
+        esc(m.label) + clipHtml(m) +
+          (m.new ? ' <span class="chip new">NEW</span>' : "") +
           (m.beta ? ' <span class="chip mid">BETA</span>' : ""),
         m.desc || m.family,
         tierChip(m.tier)

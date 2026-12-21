@@ -161,6 +161,17 @@ body { display: flex; flex-direction: column; }
 .model-badge.tier-cost { color: var(--bad); border-color: var(--bad); }
 .model-badge.tier-mid { color: var(--warn); border-color: var(--warn); }
 
+/* Image-support clip on the model badge / picker rows. */
+.clip { font-size: 11px; }
+.clip.ok { color: var(--good); }
+.clip.no { color: var(--bad); position: relative; }
+.clip.no::after {
+  content: ""; position: absolute; left: -1px; right: -1px; top: 55%;
+  height: 2px; background: var(--bad);
+  transform: rotate(-38deg); border-radius: 1px;
+}
+.clip.unk { color: var(--dim); opacity: .55; }
+
 .chat-wrap { flex: 1; min-height: 0; position: relative; }
 .chat {
   height: 100%; overflow-y: auto; padding: 12px 14px 8px 5px;
