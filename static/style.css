@@ -10,6 +10,10 @@
      rails can't blend into text (blue-gray did), bubbles (accent blue),
      panels (navy), or status colors (green/amber/red). */
   --sb: #a78bfa;
+  /* Floating Devin-activity card rim; Settings can recolor/resize it. */
+  --act-color: #a0cdff;
+  --act-rgb: 160, 205, 255;
+  --act-borderw: 2px;
   --good: #35d07f;
   --warn: #f5b544;
   --bad: #ff6b6b;
@@ -241,11 +245,11 @@ body { display: flex; flex-direction: column; }
   background: rgba(19, 26, 38, .45);
   -webkit-backdrop-filter: blur(10px) saturate(1.2);
   backdrop-filter: blur(10px) saturate(1.2);
-  border: 2px solid rgba(160, 205, 255, .85);
+  border: var(--act-borderw, 2px) solid rgba(var(--act-rgb, 160, 205, 255), .85);
   border-radius: 12px;
-  outline: 2px dashed rgba(160, 205, 255, .45);
+  outline: var(--act-borderw, 2px) dashed rgba(var(--act-rgb, 160, 205, 255), .45);
   outline-offset: 3px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 18px rgba(79, 157, 255, .3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 18px rgba(var(--act-rgb, 160, 205, 255), .3);
   overflow: hidden;
   transition: opacity .45s ease;
   -webkit-user-select: none; user-select: none;
@@ -262,7 +266,7 @@ body { display: flex; flex-direction: column; }
   padding: 8px 10px; font-family: inherit; text-align: left; cursor: grab;
   touch-action: none;
 }
-.act-bubble-ico { color: var(--accent); flex: none; }
+.act-bubble-ico { color: var(--act-color, var(--accent)); flex: none; }
 .act-bubble-latest {
   flex: 1; min-width: 0; color: var(--dim); font-style: italic;
   font-size: calc(12.5px * var(--chatfs, 1)); line-height: 1.3;
@@ -270,7 +274,7 @@ body { display: flex; flex-direction: column; }
 }
 .act-bubble-count {
   flex: none; font-size: calc(10.5px * var(--chatfs, 1)); font-weight: 700;
-  color: var(--accent); background: rgba(79, 157, 255, .15);
+  color: var(--act-color, var(--accent)); background: rgba(var(--act-rgb, 79, 157, 255), .15);
   border-radius: 10px; padding: 1px 7px; white-space: nowrap;
 }
 .act-bubble-chev {
@@ -626,42 +630,42 @@ body { display: flex; flex-direction: column; }
 .menu-val { min-width: 44px; text-align: center; font-weight: 800; font-size: 14px; }
 .font-done { width: 100%; padding: 9px; font-size: 13px; }
 
-/* Scrollbars sheet — width stepper + a full-range color chart: a
-   saturation/brightness square over a hue slider, so any color is one
-   drag away (no preset swatches). Cursor dots mark the current pick;
-   --sb-hue on .sb-sv retints the square's pure-hue edge live. */
-.sb-color-prev {
+/* Shared settings color chart — a saturation/brightness square over a
+   hue slider, so any color is one drag away (no preset swatches). Cursor
+   dots mark the current pick; --chart-hue retints the square live. */
+.color-prev {
   flex: none; width: 26px; height: 26px; border-radius: 8px;
-  border: 1px solid var(--line); background: var(--sb);
+  border: 1px solid var(--line); background: var(--panel-2);
 }
-.sb-color-hex {
+.color-hex {
   flex: none; font-size: 11px; font-weight: 800; color: var(--dim);
   font-family: ui-monospace, Consolas, monospace;
 }
-.sb-picker { padding: 2px 2px 8px; }
-.sb-sv {
+.color-picker { padding: 2px 2px 8px; }
+.color-sv {
   position: relative; height: 148px; border-radius: 12px;
   border: 1px solid var(--line); touch-action: none; cursor: crosshair;
   background:
     linear-gradient(to top, #000, rgba(0, 0, 0, 0)),
-    linear-gradient(to right, #fff, hsl(var(--sb-hue, 265) 100% 50%));
+    linear-gradient(to right, #fff, hsl(var(--chart-hue, 265) 100% 50%));
 }
-.sb-hue {
+.color-hue {
   position: relative; height: 20px; margin-top: 10px; border-radius: 10px;
   border: 1px solid var(--line); touch-action: none; cursor: pointer;
   background: linear-gradient(to right,
     #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
 }
-.sb-cur {
+.color-cur {
   position: absolute; width: 14px; height: 14px; border-radius: 50%;
   border: 2px solid #fff; box-shadow: 0 0 4px rgba(0, 0, 0, .85);
   transform: translate(-50%, -50%); pointer-events: none;
 }
-.sb-cur-h {
+.color-cur-h {
   position: absolute; top: 50%; width: 9px; height: 26px; border-radius: 4px;
   border: 2px solid #fff; box-shadow: 0 0 4px rgba(0, 0, 0, .85);
   transform: translate(-50%, -50%); pointer-events: none;
 }
+.act-visible { width: auto; min-width: 58px; padding: 7px 12px; font-size: 12px; }
 
 /* Settings = compact button grid. Toggles use .set-on (accent) — plain
    .on stays reserved for the composer's red mic state. */

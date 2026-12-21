@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "93";
+const APP_VERSION = "95";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -51,6 +51,10 @@ const chatRailX = $("chatRailX"), chatThumbX = $("chatThumbX");
 const actBubble = $("actBubble"), actBubbleHead = $("actBubbleHead");
 const actBubbleLatest = $("actBubbleLatest"), actBubbleCount = $("actBubbleCount");
 const actBubbleList = $("actBubbleList");
+const actSheet = $("actSheet"), actDone = $("actDone"), actVisibleBtn = $("actVisibleBtn");
+const actBorderDown = $("actBorderDown"), actBorderVal = $("actBorderVal"), actBorderUp = $("actBorderUp");
+const actSV = $("actSV"), actSVCur = $("actSVCur"), actHue = $("actHue"), actHueCur = $("actHueCur");
+const actColorPrev = $("actColorPrev"), actColorHex = $("actColorHex");
 
 let seenIds = new Set();
 let lastSpoken = "";
@@ -339,7 +343,96 @@ attachInput.addEventListener("change", () => {
   attachInput.value = "";
   files.forEach(addAttachmentFile);
 });
+/* Desktop-style clipboard image paste: a copied screenshot becomes a normal
+   attachment upload instead of pasting nothing. */
+function handleImagePaste(e) {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  let handled = false;
+  for (const it of items) {
+    if (it.kind === "file" && it.type && it.type.indexOf("image/") === 0) {
+      const f = it.getAsFile();
+      if (f) { addAttachmentFile(f); handled = true; }
+    }
+  }
+  if (handled) e.preventDefault();
+}
+composerText.addEventListener("paste", handleImagePaste);
+draft.addEventListener("paste", handleImagePaste);
 renderAttachStrips();
+
+/* ---------- Android share target ----------
+   Share -> DevCHAT POSTs the image to /share-target, which saves it like a
+   paperclip upload and redirects here with ?shared_image=<id>. Once the
+   chat list is known we stage it as a pending chip on this device's last
+   chat (localStorage), falling back to the most recently updated chat. */
+let sharedHandled = false;
+let sharedWaitingChat = false;
+
+function clearSharedParams() {
+  try {
+    const p = new URLSearchParams(location.search);
+    ["shared_image", "shared_name", "shared_error"].forEach((k) => p.delete(k));
+    const q = p.toString();
+    history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+  } catch (_) {}
+}
+
+function mostRecentChatId() {
+  let best = "", bestT = -1;
+  for (const c of chatCatalog) {
+    const t = Number(c.updated) || 0;
+    if (t >= bestT) { bestT = t; best = c.id; }
+  }
+  return best;
+}
+
+function sharedChatTarget() {
+  if (sharedPreferredChat && chatCatalog.some((c) => c.id === sharedPreferredChat))
+    return sharedPreferredChat;
+  return mostRecentChatId() || chatId;
+}
+
+function stageSharedAttachment() {
+  const id = sharedImageId;
+  if (!id) return;
+  pendingAttachments.push({
+    id,
+    name: sharedImageName || "shared image",
+    preview: "api/attachments/" + id,
+    url: "api/attachments/" + id,
+    status: "ready",
+    size: 0,
+    mime: "",
+    dead: false,
+  });
+  renderAttachStrips();
+  setStatusText("Shared image attached — add text or hit Send.", 6);
+}
+
+function maybeStageShared() {
+  if (sharedHandled) return;
+  if (sharedError) {
+    sharedHandled = true;
+    clearSharedParams();
+    sysBubble("Shared image didn't come through — " + sharedError, true);
+    return;
+  }
+  if (!sharedImageId || !chatCatalog.length) return;
+  const target = sharedChatTarget();
+  if (target && target !== chatId) {
+    if (!sharedWaitingChat) {
+      sharedWaitingChat = true;
+      const row = chatCatalog.find((c) => c.id === target) || {};
+      switchChat({ key: target, id: target, title: row.title || target, desc: row.desc || "" });
+    }
+    return;
+  }
+  sharedWaitingChat = false;
+  sharedHandled = true;
+  clearSharedParams();
+  stageSharedAttachment();
+}
 
 /* Reload that lets a pending service-worker update take over first —
    the OLD worker can still swallow the navigation into its cache
@@ -376,12 +469,30 @@ function fmtAge(secs) {
 }
 
 /* Chats: ?chat=c2 pins this window to a chat (two-window mode); otherwise
-   the window follows the server's active chat. */
-const PINNED_CHAT = new URLSearchParams(location.search).get("chat") || "";
+   the window follows the server's active chat. ?shared_image=<id> is the
+   Android share-target landing param — staged below once chats load. */
+const BOOT_PARAMS = new URLSearchParams(location.search);
+const PINNED_CHAT = BOOT_PARAMS.get("chat") || "";
+const sharedImageId = BOOT_PARAMS.get("shared_image") || "";
+const sharedImageName = BOOT_PARAMS.get("shared_name") || "";
+const sharedError = BOOT_PARAMS.get("shared_error") || "";
+/* Captured before the first pollState can overwrite it — the share target
+   should land on the chat this device was last using, not whatever chat
+   the server happens to have active globally. */
+const sharedPreferredChat = (() => {
+  try { return localStorage.getItem("dvb_active_chat") || ""; } catch (_) { return ""; }
+})();
 let chatId = PINNED_CHAT;
 let chatTitle = "";
 let chatDesc = "";
 let chatCatalog = [];
+
+/* The chat this device was last looking at — the share target uses it to
+   pick where a shared screenshot lands. Updated whenever the unpinned
+   window's chat changes (see pollState). */
+function rememberActiveChat(id) {
+  try { if (id) localStorage.setItem("dvb_active_chat", id); } catch (_) {}
+}
 
 /* ---------- tiny markdown (enough for chat: code, bold, links, tables) ---------- */
 function esc(s) {
@@ -698,6 +809,7 @@ async function pollState() {
        whatever is speaking belongs to the old chat — cut it. */
     if (chatId && s.chat && s.chat !== chatId) speechSynthesis.cancel();
     chatId = s.chat || chatId;
+    if (!PINNED_CHAT) rememberActiveChat(chatId);
     chatTitle = s.chat_title || "";
     chatDesc = s.chat_desc || "";
     chatCatalog = s.chats || [];
@@ -723,6 +835,7 @@ async function pollState() {
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
     if (s.last_spoken) lastSpoken = s.last_spoken;
+    maybeStageShared();
   } catch (e) {
     pollWall = !!e.accessWall;
     pollErrStatus = e.httpStatus || 0;
@@ -1848,85 +1961,26 @@ let sbTimer = null, sbDimmed = false;
 const SB_LIT = "1";   // full brightness while there's scroll activity
 
 /* Rail width rides --sbw, thumb color rides --sb — both live-update so
-   the change is visible even behind the sheet's translucent veil. */
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-}
-function rgbToHex(r, g, b) {
-  const p = (v) => Math.round(v).toString(16).padStart(2, "0");
-  return "#" + p(r) + p(g) + p(b);
-}
-function rgbToHsv({ r, g, b }) {
-  r /= 255; g /= 255; b /= 255;
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  let h = 0;
-  if (d) {
-    if (mx === r) h = 60 * (((g - b) / d) % 6);
-    else if (mx === g) h = 60 * ((b - r) / d + 2);
-    else h = 60 * ((r - g) / d + 4);
-  }
-  if (h < 0) h += 360;
-  return { h, s: mx ? d / mx : 0, v: mx };
-}
-function hsvToRgb(h, s, v) {
-  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
-  let r = 0, g = 0, b = 0;
-  if (h < 60) [r, g, b] = [c, x, 0];
-  else if (h < 120) [r, g, b] = [x, c, 0];
-  else if (h < 180) [r, g, b] = [0, c, x];
-  else if (h < 240) [r, g, b] = [0, x, c];
-  else if (h < 300) [r, g, b] = [x, 0, c];
-  else [r, g, b] = [c, 0, x];
-  return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
-}
-let sbHSV = rgbToHsv(hexToRgb(sbColor));
-
-function paintSbPicker() {
-  sbSV.style.setProperty("--sb-hue", Math.round(sbHSV.h));
-  sbSVCur.style.left = (sbHSV.s * 100) + "%";
-  sbSVCur.style.top = ((1 - sbHSV.v) * 100) + "%";
-  sbHueCur.style.left = (sbHSV.h / 360 * 100) + "%";
-}
+   the change is visible even behind the sheet's translucent veil. The
+   chart itself is shared with the Devin-activity sheet. */
+const CC = window.DVBColorChart;
+let sbPicker = null;
 function applySbStyle() {
   const root = document.documentElement.style;
   root.setProperty("--sbw", sbWidth + "px");
   root.setProperty("--sb", sbColor);
   sbColorPrev.style.background = sbColor;
   sbColorHex.textContent = sbColor;
-  paintSbPicker();
+  if (sbPicker) sbPicker.paint();
 }
-function commitSbColor() {
-  const c = hsvToRgb(sbHSV.h, sbHSV.s, sbHSV.v);
-  sbColor = rgbToHex(c.r, c.g, c.b);
-  localStorage.setItem("dvb_sbcolor", sbColor);
-  applySbStyle();
-}
-/* Pointer drags on the color chart — setPointerCapture keeps the gesture
-   glued to the finger even when it slides off the square/slider. */
-function sbDrag(el, fn) {
-  let down = false;
-  el.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    down = true;
-    try { el.setPointerCapture(e.pointerId); } catch (_) {}
-    fn(e);
-  });
-  el.addEventListener("pointermove", (e) => { if (down) fn(e); });
-  const end = () => { down = false; };
-  el.addEventListener("pointerup", end);
-  el.addEventListener("pointercancel", end);
-}
-sbDrag(sbSV, (e) => {
-  const r = sbSV.getBoundingClientRect();
-  sbHSV.s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-  sbHSV.v = Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height));
-  commitSbColor();
-});
-sbDrag(sbHue, (e) => {
-  const r = sbHue.getBoundingClientRect();
-  sbHSV.h = Math.min(360, Math.max(0, ((e.clientX - r.left) / r.width) * 360));
-  commitSbColor();
+sbPicker = CC.attach({
+  sv: sbSV, svCursor: sbSVCur, hue: sbHue, hueCursor: sbHueCur,
+  color: sbColor,
+  onChange(hex) {
+    sbColor = hex;
+    localStorage.setItem("dvb_sbcolor", sbColor);
+    applySbStyle();
+  },
 });
 
 function sbApplyDim() {
@@ -1996,18 +2050,65 @@ chimeBtn.onclick = () => {
 chimeTest.onclick = playDoneChime;
 paintChime();
 
-/* Activity bubble visibility — off hides the floating status card even
-   while updateActivityFeed keeps its state fresh underneath. */
+/* Activity bubble settings — the Settings-grid button is a normal sheet
+   opener, not an on/off toggle. Inside the sheet: visibility, rim color
+   (same any-color chart as scrollbars), and border width. Everything is
+   per-device localStorage and live-applies behind the translucent veil. */
 let actBubbleOn = localStorage.getItem("dvb_actbubble") !== "off";
-function paintActBubble() {
-  setToggleState(actBtn, actBubbleOn);
-  actBubble.classList.toggle("off", !actBubbleOn);
+let actColor = localStorage.getItem("dvb_actcolor") || "#a0cdff";
+if (!/^#[0-9a-f]{6}$/i.test(actColor)) actColor = "#a0cdff";
+let actBorderWidth = parseInt(localStorage.getItem("dvb_actborderw"), 10);
+if (!Number.isFinite(actBorderWidth)) actBorderWidth = 2;
+actBorderWidth = Math.min(8, Math.max(0, actBorderWidth));
+let actPicker = null;
+function applyActStyle() {
+  const root = document.documentElement.style;
+  const rgb = CC.hexToRgb(actColor);
+  root.setProperty("--act-color", actColor);
+  root.setProperty("--act-rgb", rgb.r + ", " + rgb.g + ", " + rgb.b);
+  root.setProperty("--act-borderw", actBorderWidth + "px");
+  actColorPrev.style.background = actColor;
+  actColorHex.textContent = actColor;
+  actBorderVal.textContent = actBorderWidth + "px";
+  if (actPicker) actPicker.paint();
 }
-actBtn.onclick = () => {
+function paintActBubble() {
+  actVisibleBtn.textContent = actBubbleOn ? "On" : "Off";
+  actVisibleBtn.setAttribute("aria-pressed", actBubbleOn ? "true" : "false");
+  actBubble.classList.toggle("off", !actBubbleOn);
+  applyActStyle();
+}
+function saveActLook() {
+  localStorage.setItem("dvb_actcolor", actColor);
+  localStorage.setItem("dvb_actborderw", String(actBorderWidth));
+}
+actVisibleBtn.onclick = () => {
   actBubbleOn = !actBubbleOn;
   localStorage.setItem("dvb_actbubble", actBubbleOn ? "on" : "off");
   paintActBubble();
 };
+actBorderDown.onclick = () => {
+  actBorderWidth = Math.max(0, actBorderWidth - 1);
+  saveActLook();
+  applyActStyle();
+};
+actBorderUp.onclick = () => {
+  actBorderWidth = Math.min(8, actBorderWidth + 1);
+  saveActLook();
+  applyActStyle();
+};
+actPicker = CC.attach({
+  sv: actSV, svCursor: actSVCur, hue: actHue, hueCursor: actHueCur,
+  color: actColor,
+  onChange(hex) {
+    actColor = hex;
+    saveActLook();
+    applyActStyle();
+  },
+});
+actBtn.onclick = () => { menuSheet.hidden = true; paintActBubble(); actSheet.hidden = false; };
+actDone.onclick = () => { actSheet.hidden = true; };
+actSheet.onclick = (e) => { if (e.target === actSheet) actSheet.hidden = true; };
 paintActBubble();
 
 /* Chime sound picker — tap a row to preview it (plays instantly), the
@@ -2136,7 +2237,7 @@ document.addEventListener("keydown", (e) => {
     sizeSheet.hidden = true; widthSheet.hidden = true;
     probSheet.hidden = true; probAutoOpened = false;
     sbSheet.hidden = true; usageSheet.hidden = true;
-    chimeSheet.hidden = true;
+    chimeSheet.hidden = true; actSheet.hidden = true;
     closeComposer();
   }
 });

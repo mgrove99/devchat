@@ -40,10 +40,11 @@ if getpass.getuser().lower() in ("system", "local service", "network service"):
     sys.exit(1)
 
 import uvicorn
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from urllib.parse import quote
 
 import devin_runner as runner
 import devin_usage as usage
@@ -283,6 +284,43 @@ def _resolve_attachments(items):
     return out
 
 
+def _store_image(data, filename):
+    """Validate magic bytes and save one image under attachments/. Returns
+    the metadata the client needs to reference it on send."""
+    _ensure_attach_dir()
+    ext, mime = _image_sig(data)
+    if not ext:
+        raise HTTPException(status_code=400, detail="Only PNG, JPEG, WebP, or GIF images can be attached.")
+    aid = uuid.uuid4().hex[:16]
+    path = os.path.join(ATTACH_DIR, aid + ext)
+    with open(path, "wb") as fh:
+        fh.write(data)
+    name = _clean_attach_name(filename, "screenshot" + ext)
+    return {
+        "id": aid,
+        "name": name,
+        "path": path,
+        "size": len(data),
+        "mime": mime,
+        "url": "api/attachments/" + aid,
+    }
+
+
+def _share_prefix(request):
+    """The portal proxies /devin/* here with x-forwarded-prefix=/devin; the
+    standalone subdomain has no prefix. Share-target redirects must land
+    back on the app view under whichever mount served the POST."""
+    try:
+        return (request.headers.get("x-forwarded-prefix") or "").rstrip("/")
+    except Exception:
+        return ""
+
+
+def _share_redirect(request, **params):
+    qs = "&".join(f"{k}={quote(str(v), safe='')}" for k, v in params.items())
+    return RedirectResponse(f"{_share_prefix(request)}/?{qs}", status_code=303)
+
+
 @app.get("/api/diagnose")
 def api_diagnose():
     """What the bridge sees right now, structured for the phone's
@@ -352,26 +390,10 @@ def api_workspaces():
 async def api_attachment_upload(file: UploadFile = File(...)):
     """Store one image for the next send. The file is validated by magic
     bytes (PNG/JPEG/WebP/GIF only) — the browser's MIME type is not trusted."""
-    _ensure_attach_dir()
     data = await file.read(ATTACH_MAX + 1)
     if len(data) > ATTACH_MAX:
         raise HTTPException(status_code=413, detail="Image is too large (12 MB max).")
-    ext, mime = _image_sig(data)
-    if not ext:
-        raise HTTPException(status_code=400, detail="Only PNG, JPEG, WebP, or GIF images can be attached.")
-    aid = uuid.uuid4().hex[:16]
-    path = os.path.join(ATTACH_DIR, aid + ext)
-    with open(path, "wb") as fh:
-        fh.write(data)
-    name = _clean_attach_name(file.filename, "screenshot" + ext)
-    return {
-        "id": aid,
-        "name": name,
-        "path": path,
-        "size": len(data),
-        "mime": mime,
-        "url": "api/attachments/" + aid,
-    }
+    return _store_image(data, file.filename)
 
 
 @app.get("/api/attachments/{aid}")
@@ -384,6 +406,21 @@ def api_attachment_file(aid: str):
         media_type=found["mime"],
         headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
+
+
+@app.post("/share-target")
+async def share_target(request: Request, image: UploadFile = File(...)):
+    """Android PWA share target: screenshot -> Share -> DevCHAT lands here.
+    Saves the image like a paperclip upload, then redirects back to the app
+    with ?shared_image=<id> so the client can stage it as a pending chip."""
+    data = await image.read(ATTACH_MAX + 1)
+    if len(data) > ATTACH_MAX:
+        return _share_redirect(request, shared_error="Image is too large (12 MB max).")
+    try:
+        meta = _store_image(data, image.filename)
+    except HTTPException as exc:
+        return _share_redirect(request, shared_error=exc.detail or "That file is not a supported image.")
+    return _share_redirect(request, shared_image=meta["id"], shared_name=meta["name"])
 
 
 @app.post("/api/send")

@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="manifest" href="static/manifest.webmanifest?v=6" crossorigin="use-credentials" />
+  <link rel="manifest" href="static/manifest.webmanifest?v=7" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=83" />
+  <link rel="stylesheet" href="static/style.css?v=84" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -112,10 +112,9 @@
           <span class="set-ico" aria-hidden="true">↔</span>
           <span class="set-lab">Width</span>
         </button>
-        <button id="actBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true" aria-label="Devin activity bubble">
+        <button id="actBtn" class="mini-btn set-btn" type="button" aria-label="Devin activity settings">
           <span class="set-ico" aria-hidden="true">✦</span>
           <span class="set-lab">Devin activity</span>
-          <span class="set-state">On</span>
         </button>
         <button id="remicBtn" class="mini-btn set-btn set-toggle" type="button" aria-pressed="true">
           <span class="set-ico" aria-hidden="true">🎙</span>
@@ -180,6 +179,35 @@
     </div>
   </div>
 
+  <div id="actSheet" class="sheet-veil" hidden>
+    <div class="sheet font-sheet" role="dialog" aria-label="Devin activity settings">
+      <div class="sheet-title">Devin activity<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
+      <div class="menu-item">
+        <span class="menu-ico">✦</span>
+        <span class="menu-lab">Floating bubble</span>
+        <button id="actVisibleBtn" class="mini-btn act-visible" type="button" aria-pressed="true">On</button>
+      </div>
+      <div class="menu-item">
+        <span class="menu-ico">▣</span>
+        <span class="menu-lab">Border width</span>
+        <button id="actBorderDown" class="mini-btn font-step" type="button">−</button>
+        <span id="actBorderVal" class="menu-val">2px</span>
+        <button id="actBorderUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <div class="menu-item">
+        <span class="menu-ico">🎨</span>
+        <span class="menu-lab">Border color</span>
+        <span id="actColorPrev" class="color-prev" aria-hidden="true"></span>
+        <span id="actColorHex" class="color-hex">#a0cdff</span>
+      </div>
+      <div class="color-picker">
+        <div id="actSV" class="color-sv" aria-label="Pick activity border color — drag on the chart"><div id="actSVCur" class="color-cur"></div></div>
+        <div id="actHue" class="color-hue" aria-label="Pick activity border hue — drag the rainbow"><div id="actHueCur" class="color-cur-h"></div></div>
+      </div>
+      <button id="actDone" class="mini-btn font-done" type="button">Done</button>
+    </div>
+  </div>
+
   <div id="probSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="What's happening">
       <div class="sheet-title">What's happening<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
@@ -226,12 +254,12 @@
       <div class="menu-item">
         <span class="menu-ico">🎨</span>
         <span class="menu-lab">Color</span>
-        <span id="sbColorPrev" class="sb-color-prev" aria-hidden="true"></span>
-        <span id="sbColorHex" class="sb-color-hex">#a78bfa</span>
+        <span id="sbColorPrev" class="color-prev" aria-hidden="true"></span>
+        <span id="sbColorHex" class="color-hex">#a78bfa</span>
       </div>
-      <div class="sb-picker">
-        <div id="sbSV" class="sb-sv" aria-label="Pick scrollbar color — drag on the chart"><div id="sbSVCur" class="sb-cur"></div></div>
-        <div id="sbHue" class="sb-hue" aria-label="Pick scrollbar hue — drag the rainbow"><div id="sbHueCur" class="sb-cur-h"></div></div>
+      <div class="color-picker">
+        <div id="sbSV" class="color-sv" aria-label="Pick scrollbar color — drag on the chart"><div id="sbSVCur" class="color-cur"></div></div>
+        <div id="sbHue" class="color-hue" aria-label="Pick scrollbar hue — drag the rainbow"><div id="sbHueCur" class="color-cur-h"></div></div>
       </div>
       <button id="sbDone" class="mini-btn font-done" type="button">Done</button>
     </div>
@@ -267,7 +295,8 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=93"></script>
+  <script src="static/color-chart.js?v=1"></script>
+  <script src="static/app.js?v=95"></script>
   <script src="static/pull-refresh.js?v=19"></script>
 </body>
 </html>

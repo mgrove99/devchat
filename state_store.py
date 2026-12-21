@@ -9,6 +9,7 @@ import json
 import os
 import re
 import threading
+import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(_HERE, "state.json")
@@ -54,6 +55,11 @@ def _load():
         _state["chat_counter"] = max(_state["chat_counter"] or 0, 1)
     if not any(c["id"] == _state["active_chat"] for c in _state["chats"]):
         _state["active_chat"] = _state["chats"][0]["id"]
+    # Chats saved before the share-target fallback have no "updated" stamp —
+    # seed it from list position so "most recently updated" still resolves to
+    # the newest chat until real activity writes real timestamps.
+    for i, c in enumerate(_state["chats"]):
+        c.setdefault("updated", float(i))
     return _state
 
 
@@ -122,7 +128,9 @@ def _display_title(c, idx):
 
 def rename_chat(chat_id, title):
     with _lock:
-        _chat(chat_id)["title"] = (title or "").strip()
+        c = _chat(chat_id)
+        c["title"] = (title or "").strip()
+        c["updated"] = time.time()
     save()
 
 
@@ -134,6 +142,7 @@ def chats_list():
                 "title": _display_title(c, i),
                 "desc": _chat_desc(c),
                 "custom": _custom_title(c),
+                "updated": c.get("updated") or 0,
             }
             for i, c in enumerate(_load()["chats"])
         ]
@@ -149,6 +158,7 @@ def append_msg(role, text, chat_id=None, attachments=None):
             msg["attachments"] = attachments
         c["transcript"].append(msg)
         c["transcript"] = c["transcript"][-MAX_TRANSCRIPT:]
+        c["updated"] = time.time()
         cid = st["counter"]
     save()
     return cid
@@ -156,7 +166,9 @@ def append_msg(role, text, chat_id=None, attachments=None):
 
 def set_chat(chat_id, **kw):
     with _lock:
-        _chat(chat_id).update(kw)
+        c = _chat(chat_id)
+        c.update(kw)
+        c["updated"] = time.time()
     save()
 
 
@@ -170,6 +182,7 @@ def new_chat(title=None):
             "session_id": None,
             "transcript": [],
             "last_spoken": "",
+            "updated": time.time(),
         }
         st["chats"].append(c)
         st["active_chat"] = c["id"]
@@ -180,8 +193,11 @@ def new_chat(title=None):
 def set_active(chat_id):
     with _lock:
         st = _load()
-        if any(c["id"] == chat_id for c in st["chats"]):
-            st["active_chat"] = chat_id
+        for c in st["chats"]:
+            if c["id"] == chat_id:
+                st["active_chat"] = chat_id
+                c["updated"] = time.time()
+                break
     save()
     return get("active_chat")
 
@@ -235,6 +251,7 @@ def snapshot(chat_id=None):
                     "title": _display_title(x, i),
                     "desc": _chat_desc(x),
                     "custom": _custom_title(x),
+                    "updated": x.get("updated") or 0,
                 }
                 for i, x in enumerate(st["chats"])
             ],

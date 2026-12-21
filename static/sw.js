@@ -3,8 +3,8 @@
    "../" is the app page, bare names are sibling files in /static/.
    (Prefixing them with "static/" or using "./" 404'd every entry, so
    addAll failed and no worker ever activated — nothing was installable.) */
-const CACHE = "dvb-v97";
-const SHELL = ["../", "index.html", "style.css", "app.js", "pull-refresh.js", "manifest.webmanifest?v=6", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "devchat-wordmark.png", "devchat-header.png", "fonts/orbitron-700.woff2"];
+const CACHE = "dvb-v99";
+const SHELL = ["../", "index.html", "style.css", "color-chart.js", "app.js", "pull-refresh.js", "manifest.webmanifest?v=7", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "devchat-wordmark.png", "devchat-header.png", "fonts/orbitron-700.woff2"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
