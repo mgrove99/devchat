@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "98";
+const APP_VERSION = "99";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -53,6 +53,7 @@ const actBubbleLatest = $("actBubbleLatest"), actBubbleCount = $("actBubbleCount
 const actBubbleList = $("actBubbleList"), actBubbleGrip = $("actBubbleGrip");
 const actSheet = $("actSheet"), actDone = $("actDone"), actVisibleBtn = $("actVisibleBtn");
 const actBorderDown = $("actBorderDown"), actBorderVal = $("actBorderVal"), actBorderUp = $("actBorderUp");
+const actAlphaDown = $("actAlphaDown"), actAlphaVal = $("actAlphaVal"), actAlphaUp = $("actAlphaUp");
 const actSV = $("actSV"), actSVCur = $("actSVCur"), actHue = $("actHue"), actHueCur = $("actHueCur");
 const actColorPrev = $("actColorPrev"), actColorHex = $("actColorHex");
 
@@ -2113,6 +2114,11 @@ if (!/^#[0-9a-f]{6}$/i.test(actColor)) actColor = "#a0cdff";
 let actBorderWidth = parseInt(localStorage.getItem("dvb_actborderw"), 10);
 if (!Number.isFinite(actBorderWidth)) actBorderWidth = 2;
 actBorderWidth = Math.min(8, Math.max(0, actBorderWidth));
+/* See-through percent: 0 = solid card, 90 = barely there (the rim,
+   dashed ring, glow, and blur stay — only the fill fades). */
+let actAlpha = parseInt(localStorage.getItem("dvb_actalpha"), 10);
+if (!Number.isFinite(actAlpha)) actAlpha = 55;
+actAlpha = Math.min(90, Math.max(0, actAlpha));
 let actPicker = null;
 function applyActStyle() {
   const root = document.documentElement.style;
@@ -2120,9 +2126,11 @@ function applyActStyle() {
   root.setProperty("--act-color", actColor);
   root.setProperty("--act-rgb", rgb.r + ", " + rgb.g + ", " + rgb.b);
   root.setProperty("--act-borderw", actBorderWidth + "px");
+  root.setProperty("--act-alpha", String((100 - actAlpha) / 100));
   actColorPrev.style.background = actColor;
   actColorHex.textContent = actColor;
   actBorderVal.textContent = actBorderWidth + "px";
+  actAlphaVal.textContent = actAlpha + "%";
   if (actPicker) actPicker.paint();
 }
 function paintActBubble() {
@@ -2134,6 +2142,7 @@ function paintActBubble() {
 function saveActLook() {
   localStorage.setItem("dvb_actcolor", actColor);
   localStorage.setItem("dvb_actborderw", String(actBorderWidth));
+  localStorage.setItem("dvb_actalpha", String(actAlpha));
 }
 actVisibleBtn.onclick = () => {
   actBubbleOn = !actBubbleOn;
@@ -2147,6 +2156,16 @@ actBorderDown.onclick = () => {
 };
 actBorderUp.onclick = () => {
   actBorderWidth = Math.min(8, actBorderWidth + 1);
+  saveActLook();
+  applyActStyle();
+};
+actAlphaDown.onclick = () => {
+  actAlpha = Math.max(0, actAlpha - 5);
+  saveActLook();
+  applyActStyle();
+};
+actAlphaUp.onclick = () => {
+  actAlpha = Math.min(90, actAlpha + 5);
   saveActLook();
   applyActStyle();
 };

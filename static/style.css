@@ -253,7 +253,7 @@ body { display: flex; flex-direction: column; }
 .act-bubble {
   position: fixed; left: 50%; transform: translateX(-50%);
   z-index: 35; width: min(92vw, 26rem);
-  background: rgba(19, 26, 38, .45);
+  background: rgba(19, 26, 38, var(--act-alpha, .45));
   -webkit-backdrop-filter: blur(10px) saturate(1.2);
   backdrop-filter: blur(10px) saturate(1.2);
   border: var(--act-borderw, 2px) solid rgba(var(--act-rgb, 160, 205, 255), .85);
