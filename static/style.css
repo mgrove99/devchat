@@ -285,6 +285,15 @@ body { display: flex; flex-direction: column; }
 /* Settings → Activity off: hide the floating status card even while the
    feed keeps its state fresh underneath. */
 .act-bubble.off { display: none !important; }
+/* Window title — tiny bold header so the floating card reads as a
+   named window, not a stray message bubble. */
+.act-bubble-title {
+  padding: 5px 10px 0;
+  font-size: calc(9.5px * var(--chatfs, 1)); font-weight: 800;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--act-color, var(--accent));
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
+}
 .act-bubble-head {
   display: flex; align-items: center; gap: 7px; width: 100%;
   background: transparent; border: none; color: var(--txt);
