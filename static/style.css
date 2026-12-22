@@ -264,7 +264,21 @@ body { display: flex; flex-direction: column; }
   overflow: hidden;
   transition: opacity .45s ease;
   -webkit-user-select: none; user-select: none;
+  display: flex; flex-direction: column;
 }
+/* Corner grip: drag to resize the card — the size persists per-device
+   (dvb_actsize) and the step list stretches to fill the extra height. */
+.act-bubble-grip {
+  position: absolute; right: 0; bottom: 0; width: 22px; height: 22px;
+  cursor: nwse-resize; touch-action: none; z-index: 2;
+}
+.act-bubble-grip::after {
+  content: ""; position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px;
+  border-right: 2px solid rgba(var(--act-rgb, 160, 205, 255), .9);
+  border-bottom: 2px solid rgba(var(--act-rgb, 160, 205, 255), .9);
+  border-bottom-right-radius: 3px;
+}
+.act-bubble.sized .act-bubble-list { flex: 1; max-height: none; }
 .act-bubble.faded { opacity: 0; pointer-events: none; }
 .act-bubble.dragging { cursor: grabbing; }
 .act-bubble[hidden] { display: none; }

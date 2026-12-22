@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "96";
+const APP_VERSION = "97";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -50,7 +50,7 @@ const chatRail = $("chatRail"), chatThumb = $("chatThumb");
 const chatRailX = $("chatRailX"), chatThumbX = $("chatThumbX");
 const actBubble = $("actBubble"), actBubbleHead = $("actBubbleHead");
 const actBubbleLatest = $("actBubbleLatest"), actBubbleCount = $("actBubbleCount");
-const actBubbleList = $("actBubbleList");
+const actBubbleList = $("actBubbleList"), actBubbleGrip = $("actBubbleGrip");
 const actSheet = $("actSheet"), actDone = $("actDone"), actVisibleBtn = $("actVisibleBtn");
 const actBorderDown = $("actBorderDown"), actBorderVal = $("actBorderVal"), actBorderUp = $("actBorderUp");
 const actSV = $("actSV"), actSVCur = $("actSVCur"), actHue = $("actHue"), actHueCur = $("actHueCur");
@@ -101,6 +101,31 @@ try {
   const p = JSON.parse(localStorage.getItem("dvb_actpos") || "null");
   if (p && isFinite(p.x) && isFinite(p.y)) actPos = { x: p.x, y: p.y };
 } catch (e) { /* corrupt pref — start dock-pinned */ }
+
+/* Floating size: null = default width (CSS) / content height. Once the
+   corner grip is dragged, {w,h} viewport px persists in localStorage
+   and placeRails re-clamps it on-screen after resizes. */
+let actSize = null;
+try {
+  const s = JSON.parse(localStorage.getItem("dvb_actsize") || "null");
+  if (s && isFinite(s.w) && isFinite(s.h)) actSize = { w: s.w, h: s.h };
+} catch (e) { /* corrupt pref — start unsized */ }
+const ACT_MIN_W = 200, ACT_MIN_H = 60;
+function actClampSize(w, h) {
+  const m = 12;
+  return {
+    w: Math.min(Math.max(ACT_MIN_W, w), Math.max(ACT_MIN_W, window.innerWidth - m)),
+    h: Math.min(Math.max(ACT_MIN_H, h), Math.max(ACT_MIN_H, window.innerHeight - m)),
+  };
+}
+function actApplySize() {
+  if (!actSize) return;
+  actSize = actClampSize(actSize.w, actSize.h);
+  actBubble.classList.add("sized");
+  actBubble.style.width = actSize.w + "px";
+  actBubble.style.height = actSize.h + "px";
+}
+if (actSize) actApplySize();
 
 /* Bridge reachability: pollState failures used to be swallowed as "offline
    blips" — so a dead bridge looked exactly like an idle one. Consecutive
@@ -1701,6 +1726,32 @@ window.addEventListener("pointermove", actDragMove);
 window.addEventListener("pointerup", actDragEnd);
 window.addEventListener("pointercancel", actDragEnd);
 
+/* Corner grip — drag resizes the card (width + height); the step list
+   stretches to fill it. Persists per-device in dvb_actsize. */
+let actResize = null;
+actBubbleGrip.addEventListener("pointerdown", (e) => {
+  if (e.button != null && e.button !== 0) return;
+  const r = actBubble.getBoundingClientRect();
+  actResize = { id: e.pointerId, w0: r.width, h0: r.height, x0: e.clientX, y0: e.clientY };
+  actSuppressClick = true;
+  try { actBubbleGrip.setPointerCapture(e.pointerId); } catch (err) {}
+  e.preventDefault();
+  e.stopPropagation();
+});
+function actResizeMove(e) {
+  if (!actResize || e.pointerId !== actResize.id) return;
+  actSize = actClampSize(actResize.w0 + (e.clientX - actResize.x0), actResize.h0 + (e.clientY - actResize.y0));
+  actApplySize();
+}
+function actResizeEnd(e) {
+  if (!actResize || e.pointerId !== actResize.id) return;
+  actResize = null;
+  try { localStorage.setItem("dvb_actsize", JSON.stringify(actSize)); } catch (err) {}
+}
+window.addEventListener("pointermove", actResizeMove);
+window.addEventListener("pointerup", actResizeEnd);
+window.addEventListener("pointercancel", actResizeEnd);
+
 micBtn.onclick = () => {
   if (listening || wantListening) { xlog("mic stop tap"); stopMic(); return; }
   wantListening = true;
@@ -1923,7 +1974,9 @@ function placeRails() {
      bottom edge just above the horizontal rail, centered on the
      viewport so wide-chat panning can't slide it off-screen. Once it's
      been dragged it keeps its own spot (actPos) — this only re-clamps
-     it back on-screen after resizes/rotation. */
+     it back on-screen after resizes/rotation. Same for a grip-set size
+     (actSize). */
+  if (actSize) actApplySize();
   if (actPos) {
     const p = actClampPos(actPos.x, actPos.y);
     actPos = p;
