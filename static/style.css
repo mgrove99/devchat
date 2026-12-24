@@ -285,6 +285,10 @@ body { display: flex; flex-direction: column; }
 /* Settings → Activity off: hide the floating status card even while the
    feed keeps its state fresh underneath. */
 .act-bubble.off { display: none !important; }
+/* Settings sheet preview: the sheet veil (z-index 50, 60% black) sits
+   over everything, so while Devin activity settings are open the card
+   lifts above it — otherwise alpha/rim tweaks would be invisible. */
+.act-bubble.preview { z-index: 60; }
 /* Window title — tiny bold header so the floating card reads as a
    named window, not a stray message bubble. */
 .act-bubble-title {

@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "100";
+const APP_VERSION = "101";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -2178,9 +2178,32 @@ actPicker = CC.attach({
     applyActStyle();
   },
 });
-actBtn.onclick = () => { menuSheet.hidden = true; paintActBubble(); actSheet.hidden = false; };
-actDone.onclick = () => { actSheet.hidden = true; };
-actSheet.onclick = (e) => { if (e.target === actSheet) actSheet.hidden = true; };
+/* Live preview: the card is normally hidden when idle and always sits
+   under the sheet veil, so transparency/rim steps looked dead. While the
+   sheet is open we un-hide it (when no real feed is up) and lift it
+   above the veil; closing restores it. */
+let actPeek = false;
+function actPeekOn() {
+  actBubble.classList.add("preview");
+  if (actBubble.hidden) {
+    actPeek = true;
+    actCancelFade();
+    actBubbleLatest.textContent = "⚙ Devin is working…";
+    actBubbleCount.hidden = true;
+    actBubble.hidden = false;
+  }
+}
+function actPeekOff() {
+  actBubble.classList.remove("preview");
+  if (actPeek) {
+    actPeek = false;
+    if (!actEntries.length) actBubble.hidden = true;
+  }
+}
+function actCloseSheet() { actSheet.hidden = true; actPeekOff(); }
+actBtn.onclick = () => { menuSheet.hidden = true; paintActBubble(); actSheet.hidden = false; actPeekOn(); };
+actDone.onclick = actCloseSheet;
+actSheet.onclick = (e) => { if (e.target === actSheet) actCloseSheet(); };
 paintActBubble();
 
 /* Chime sound picker — tap a row to preview it (plays instantly), the
@@ -2309,7 +2332,7 @@ document.addEventListener("keydown", (e) => {
     sizeSheet.hidden = true; widthSheet.hidden = true;
     probSheet.hidden = true; probAutoOpened = false;
     sbSheet.hidden = true; usageSheet.hidden = true;
-    chimeSheet.hidden = true; actSheet.hidden = true;
+    chimeSheet.hidden = true; actCloseSheet();
     closeComposer();
   }
 });
@@ -2373,7 +2396,7 @@ sbSheet.onclick = (e) => { if (e.target === sbSheet) sbSheet.hidden = true; };
    scrollbars, pickers) including any added later. */
 document.addEventListener("click", (e) => {
   const x = e.target.closest(".sheet-x");
-  if (x) { const v = x.closest(".sheet-veil"); if (v) v.hidden = true; }
+  if (x) { const v = x.closest(".sheet-veil"); if (v) { v.hidden = true; if (v === actSheet) actPeekOff(); } }
 });
 sbModeOn.onclick = () => { sbMode = "on"; saveSb(); applySbMode(); paintSbSheet(); };
 sbModeDim.onclick = () => { sbMode = "dim"; saveSb(); applySbMode(); paintSbSheet(); };
