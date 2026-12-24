@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "101";
+const APP_VERSION = "102";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -2124,9 +2124,18 @@ function applyActStyle() {
   const root = document.documentElement.style;
   const rgb = CC.hexToRgb(actColor);
   root.setProperty("--act-color", actColor);
-  root.setProperty("--act-rgb", rgb.r + ", " + rgb.g + ", " + rgb.b);
+  /* Full rgba() strings in vars — some WebViews drop var()-inside-rgba(). */
+  const c = rgb.r + ", " + rgb.g + ", " + rgb.b;
+  root.setProperty("--act-rim", "rgba(" + c + ", .85)");
+  root.setProperty("--act-ring", "rgba(" + c + ", .45)");
+  root.setProperty("--act-glow", "rgba(" + c + ", .3)");
+  root.setProperty("--act-grip", "rgba(" + c + ", .9)");
+  root.setProperty("--act-pill", "rgba(" + c + ", .15)");
   root.setProperty("--act-borderw", actBorderWidth + "px");
-  root.setProperty("--act-alpha", String((100 - actAlpha) / 100));
+  /* Whole rgba() in the var — var() *inside* rgba() is dropped as an
+     invalid declaration on some WebViews, which silently killed the
+     Transparency stepper while border width (plain var) still worked. */
+  root.setProperty("--act-fill", "rgba(19, 26, 38, " + ((100 - actAlpha) / 100) + ")");
   actColorPrev.style.background = actColor;
   actColorHex.textContent = actColor;
   actBorderVal.textContent = actBorderWidth + "px";

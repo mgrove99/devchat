@@ -12,7 +12,6 @@
   --sb: #a78bfa;
   /* Floating Devin-activity card rim; Settings can recolor/resize it. */
   --act-color: #a0cdff;
-  --act-rgb: 160, 205, 255;
   --act-borderw: 2px;
   --good: #35d07f;
   --warn: #f5b544;
@@ -253,14 +252,14 @@ body { display: flex; flex-direction: column; }
 .act-bubble {
   position: fixed; left: 50%; transform: translateX(-50%);
   z-index: 35; width: min(92vw, 26rem);
-  background: rgba(19, 26, 38, var(--act-alpha, .45));
+  background: var(--act-fill, rgba(19, 26, 38, .45));
   -webkit-backdrop-filter: blur(10px) saturate(1.2);
   backdrop-filter: blur(10px) saturate(1.2);
-  border: var(--act-borderw, 2px) solid rgba(var(--act-rgb, 160, 205, 255), .85);
+  border: var(--act-borderw, 2px) solid var(--act-rim, rgba(160, 205, 255, .85));
   border-radius: 12px;
-  outline: var(--act-borderw, 2px) dashed rgba(var(--act-rgb, 160, 205, 255), .45);
+  outline: var(--act-borderw, 2px) dashed var(--act-ring, rgba(160, 205, 255, .45));
   outline-offset: 3px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 18px rgba(var(--act-rgb, 160, 205, 255), .3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 18px var(--act-glow, rgba(160, 205, 255, .3));
   overflow: hidden;
   transition: opacity .45s ease;
   -webkit-user-select: none; user-select: none;
@@ -274,8 +273,8 @@ body { display: flex; flex-direction: column; }
 }
 .act-bubble-grip::after {
   content: ""; position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px;
-  border-right: 2px solid rgba(var(--act-rgb, 160, 205, 255), .9);
-  border-bottom: 2px solid rgba(var(--act-rgb, 160, 205, 255), .9);
+  border-right: 2px solid var(--act-grip, rgba(160, 205, 255, .9));
+  border-bottom: 2px solid var(--act-grip, rgba(160, 205, 255, .9));
   border-bottom-right-radius: 3px;
 }
 .act-bubble.sized .act-bubble-list { flex: 1; max-height: none; }
@@ -312,7 +311,7 @@ body { display: flex; flex-direction: column; }
 }
 .act-bubble-count {
   flex: none; font-size: calc(10.5px * var(--chatfs, 1)); font-weight: 700;
-  color: var(--act-color, var(--accent)); background: rgba(var(--act-rgb, 79, 157, 255), .15);
+  color: var(--act-color, var(--accent)); background: var(--act-pill, rgba(79, 157, 255, .15));
   border-radius: 10px; padding: 1px 7px; white-space: nowrap;
 }
 .act-bubble-chev {
