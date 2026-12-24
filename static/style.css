@@ -253,8 +253,8 @@ body { display: flex; flex-direction: column; }
   position: fixed; left: 50%; transform: translateX(-50%);
   z-index: 35; width: min(92vw, 26rem);
   background: var(--act-fill, rgba(19, 26, 38, .45));
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(var(--act-blur, 10px)) saturate(1.2);
+  backdrop-filter: blur(var(--act-blur, 10px)) saturate(1.2);
   border: var(--act-borderw, 2px) solid var(--act-rim, rgba(160, 205, 255, .85));
   border-radius: 12px;
   outline: var(--act-borderw, 2px) dashed var(--act-ring, rgba(160, 205, 255, .45));
@@ -284,10 +284,17 @@ body { display: flex; flex-direction: column; }
 /* Settings → Activity off: hide the floating status card even while the
    feed keeps its state fresh underneath. */
 .act-bubble.off { display: none !important; }
-/* Settings sheet preview: the sheet veil (z-index 50, 60% black) sits
-   over everything, so while Devin activity settings are open the card
-   lifts above it — otherwise alpha/rim tweaks would be invisible. */
-.act-bubble.preview { z-index: 60; }
+/* Settings sheet preview: while Devin activity settings are open a
+   clone of the card is appended inside the sheet veil itself — pinned
+   mid-screen so the bottom sheet never covers it, and nothing that
+   hides the real bubble can touch it. Inherits every --act-* var from
+   :root so alpha/rim steps preview live. */
+.act-preview-card {
+  position: fixed; left: 50%; top: 14%;
+  transform: translateX(-50%);
+  z-index: 70; width: min(92vw, 26rem);
+  pointer-events: none;
+}
 /* Window title — tiny bold header so the floating card reads as a
    named window, not a stray message bubble. */
 .act-bubble-title {
@@ -511,6 +518,10 @@ body { display: flex; flex-direction: column; }
 /* display:flex above would override the hidden attribute — keep the veil
    actually hidden until a picker opens it. */
 .sheet-veil[hidden] { display: none; }
+/* Devin activity settings lighten the veil so the chat shows through
+   the preview card — over the usual 60% black a see-through dark card
+   reads as solid and the Transparency stepper looks dead. */
+.sheet-veil.lite { background: rgba(4, 7, 12, .18); }
 .sheet {
   width: 100%; max-width: 480px; max-height: 72vh; overflow-y: auto;
   background: var(--panel); border: 1px solid var(--line); border-bottom: none;

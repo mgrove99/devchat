@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "102";
+const APP_VERSION = "104";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -2136,6 +2136,9 @@ function applyActStyle() {
      invalid declaration on some WebViews, which silently killed the
      Transparency stepper while border width (plain var) still worked. */
   root.setProperty("--act-fill", "rgba(19, 26, 38, " + ((100 - actAlpha) / 100) + ")");
+  /* Frost scales with solidity — at high see-through the blur drops too,
+     so 90% is real glass instead of a milky card. */
+  root.setProperty("--act-blur", (2 + 8 * ((100 - actAlpha) / 100)).toFixed(1) + "px");
   actColorPrev.style.background = actColor;
   actColorHex.textContent = actColor;
   actBorderVal.textContent = actBorderWidth + "px";
@@ -2187,27 +2190,33 @@ actPicker = CC.attach({
     applyActStyle();
   },
 });
-/* Live preview: the card is normally hidden when idle and always sits
-   under the sheet veil, so transparency/rim steps looked dead. While the
-   sheet is open we un-hide it (when no real feed is up) and lift it
-   above the veil; closing restores it. */
-let actPeek = false;
+/* Live preview: instead of fighting every hide path on the real bubble
+   (idle poll, Done fade, chat-switch reset), the sheet shows a clone
+   appended INSIDE the veil — nothing can hide it while the sheet is
+   open, and it inherits the same --act-* vars so style steps preview
+   live. The veil also lightens so the chat behind the card shows
+   through — otherwise a transparent dark card over a 60%-black veil
+   still reads as solid. */
+let actPreviewEl = null;
 function actPeekOn() {
-  actBubble.classList.add("preview");
-  if (actBubble.hidden) {
-    actPeek = true;
-    actCancelFade();
-    actBubbleLatest.textContent = "⚙ Devin is working…";
-    actBubbleCount.hidden = true;
-    actBubble.hidden = false;
-  }
+  actSheet.classList.add("lite");
+  if (actPreviewEl) return;
+  actPreviewEl = actBubble.cloneNode(true);
+  actPreviewEl.id = "actPreviewCard";
+  actPreviewEl.className = "act-bubble act-preview-card";
+  actPreviewEl.hidden = false;
+  actPreviewEl.removeAttribute("style");
+  const latest = actPreviewEl.querySelector(".act-bubble-latest");
+  if (latest) latest.textContent = "⚙ Devin is working…";
+  const count = actPreviewEl.querySelector(".act-bubble-count");
+  if (count) count.hidden = true;
+  const list = actPreviewEl.querySelector(".act-bubble-list");
+  if (list) list.innerHTML = "";
+  actSheet.appendChild(actPreviewEl);
 }
 function actPeekOff() {
-  actBubble.classList.remove("preview");
-  if (actPeek) {
-    actPeek = false;
-    if (!actEntries.length) actBubble.hidden = true;
-  }
+  actSheet.classList.remove("lite");
+  if (actPreviewEl) { actPreviewEl.remove(); actPreviewEl = null; }
 }
 function actCloseSheet() { actSheet.hidden = true; actPeekOff(); }
 actBtn.onclick = () => { menuSheet.hidden = true; paintActBubble(); actSheet.hidden = false; actPeekOn(); };
