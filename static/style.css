@@ -487,8 +487,11 @@ body { display: flex; flex-direction: column; }
   font-size: 18px; font-weight: 800; line-height: 1;
 }
 #sendBtn.stop { background: var(--bad); border-color: var(--bad); color: #1a0505; }
-/* Composer send arrow gets the same presence inside its wide button. */
-#composerSend { font-size: 18px; }
+/* Composer send arrow — same accent blue as the dock send button. */
+#composerSend {
+  font-size: 18px;
+  background: var(--accent); color: #06121f; border-color: var(--accent);
+}
 .mini-btn.finishing::after {
   content: ""; display: inline-block; width: 11px; height: 11px;
   margin-left: 5px; vertical-align: -1px;
@@ -919,6 +922,13 @@ button.menu-item.color-row {
 /* Ticket rows inside ONE bordered container — the TrayOps history panel:
    plain rows divided by hairlines, active row highlights navy. */
 .fb-hint { font-size: 11px; color: #64748b; margin: 0 2px 6px; }
+/* Divider between the previous-ticket list and the compose form — makes
+   clear the top half is history and the bottom half creates a NEW ticket. */
+.fb-new-title {
+  font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  color: #fbbf24; border-top: 1px solid #475569; padding-top: 14px; margin: 14px 2px 10px;
+}
+.fb-new-title::before { content: "+ "; }
 #fbTicketList {
   max-height: 220px; overflow-y: auto; margin-bottom: 10px;
   border: 1px solid #334155; border-radius: 8px; background: #0b0f19;

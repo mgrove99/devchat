@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "129";
+const APP_VERSION = "133";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -3090,6 +3090,31 @@ paintUsagePick();
    carries the saved sender name (prefill) and the unread-reply count
    that dots the bar. */
 let fbMeta = null;
+
+/* Device the person is actually holding — the bridge only reports its own
+   PC otherwise. userAgentData high-entropy values give the real Android
+   model on Chrome; iOS model stays "iPhone" (UA carries the OS version). */
+async function fbDevice() {
+  const d = {
+    ua: navigator.userAgent || "",
+    platform: navigator.platform || "",
+    lang: navigator.language || "",
+    screen: screen.width + "x" + screen.height + "@" + (window.devicePixelRatio || 1),
+    touch: navigator.maxTouchPoints > 0,
+  };
+  try {
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      const h = await navigator.userAgentData.getHighEntropyValues(
+        ["model", "platform", "platformVersion", "mobile"]);
+      d.model = h.model || "";
+      d.osName = h.platform || "";
+      d.osVersion = h.platformVersion || "";
+      d.mobile = !!h.mobile;
+    }
+  } catch (_) { /* older browsers — UA string above still helps */ }
+  return d;
+}
+
 async function loadFeedbackMeta() {
   try {
     fbMeta = await (await fetch("api/feedback/meta")).json();
@@ -3183,7 +3208,7 @@ function renderFeedbackTicketList() {
     }
     const meta = document.createElement("div");
     meta.className = "fb-ticket-meta";
-    meta.textContent = t.id + " · " + fbStatusLabel(t.status);
+    meta.textContent = "Ticket " + t.id + " · " + fbStatusLabel(t.status);
     btn.appendChild(sub);
     btn.appendChild(meta);
     btn.onclick = () => openFeedbackThread(t.id);
@@ -3225,7 +3250,7 @@ function renderFeedbackThread() {
   if (!t) { closeFeedbackThread(); return; }
   const closed = (t.status || "open") === "closed";
   fbThreadTitle.textContent = (t.subject || "").trim() || t.id;
-  fbThreadMeta.innerHTML = esc(t.id) + ' · <span class="' + (closed ? "closed" : "open") + '">' +
+  fbThreadMeta.innerHTML = 'Ticket ' + esc(t.id) + ' · <span class="' + (closed ? "closed" : "open") + '">' +
     fbStatusLabel(t.status) + "</span>";
 
   fbThreadMsgs.innerHTML = "";
@@ -3301,6 +3326,7 @@ fbThreadSend.onclick = async () => {
         message,
         wantReply: fbThreadReply.checked,
         reopen: closed,
+        device: await fbDevice(),
       }),
     });
     const j = await r.json().catch(() => ({}));
@@ -3345,6 +3371,7 @@ fbSend.onclick = async () => {
         message,
         wantReply: fbReply.checked,
         name: "",
+        device: await fbDevice(),
       }),
     });
     const j = await r.json().catch(() => ({}));
