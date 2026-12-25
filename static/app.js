@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "141";
+const APP_VERSION = "1.0";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
