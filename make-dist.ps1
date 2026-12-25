@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Path $appDir -Force | Out-Null
 # Runtime payload — everything the bridge needs, nothing dev-only.
 $include = @(
     "app.py", "devin_runner.py", "devin_usage.py", "devportal_feedback.py",
-    "state_store.py", "turn_control.py", "install.ps1",
+    "state_store.py", "turn_control.py", "install.ps1", "install.sh",
     "requirements.txt", "VERSION",
     "start-bridge.cmd", "start-dev.ps1", "stop-bridge.ps1", "restart-bridge.ps1",
     "install-startup-task.ps1"
@@ -31,6 +31,7 @@ Copy-Item (Join-Path $root "static") (Join-Path $appDir "static") -Recurse
 # Zip-root files.
 Copy-Item (Join-Path $dist "START HERE.html")        (Join-Path $stage "START HERE.html")
 Copy-Item (Join-Path $dist "Install DevChat.cmd")    (Join-Path $stage "Install DevChat.cmd")
+Copy-Item (Join-Path $dist "Install DevChat.sh")     (Join-Path $stage "Install DevChat.sh")
 
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force

@@ -10,32 +10,188 @@
       font: 16px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
       display: flex; justify-content: center;
     }
-    main { max-width: 560px; }
-    h1 { font-size: 24px; margin: 0 0 6px; }
-    .sub { color: #8fa3c0; margin-bottom: 26px; }
-    .step {
+    main { max-width: 620px; width: 100%; }
+    h1 { font-size: 26px; margin: 0 0 4px; }
+    h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em;
+         color: #8fa3c0; margin: 30px 0 10px; }
+    .sub { color: #8fa3c0; margin-bottom: 8px; }
+    .card {
       background: #131a26; border: 1px solid #25314a; border-radius: 12px;
       padding: 14px 18px; margin-bottom: 12px;
     }
-    .step b { color: #4f9dff; }
-    code { background: #182130; border-radius: 5px; padding: 1px 7px; font-size: 13px; }
-    .note { color: #8fa3c0; font-size: 13px; margin-top: 22px; }
+    .card b { color: #4f9dff; }
+    .os-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .os {
+      flex: 1; min-width: 240px;
+      background: #131a26; border: 1px solid #2f4a75; border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .os .osname { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+    code {
+      background: #182130; border-radius: 5px; padding: 1px 7px;
+      font-size: 13px; color: #9fc4ff;
+    }
+    a { color: #4f9dff; }
+    .req li { margin-bottom: 6px; }
+    .flow { list-style: none; padding: 0; margin: 0; counter-reset: f; }
+    .flow li {
+      counter-increment: f; position: relative;
+      padding: 8px 0 8px 40px; border-bottom: 1px solid #1c2637;
+    }
+    .flow li:last-child { border-bottom: none; }
+    .flow li::before {
+      content: counter(f); position: absolute; left: 4px; top: 10px;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #182b46; color: #4f9dff; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .note { color: #8fa3c0; font-size: 13px; margin-top: 26px; }
+    /* --- annotated phone mockup --- */
+    .shot { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+    .phone {
+      flex: 0 0 250px; border: 2px solid #2f3a52; border-radius: 26px;
+      background: #0b0f17; padding: 14px 10px; font-size: 11px;
+      box-shadow: 0 8px 30px rgba(0,0,0,.5);
+    }
+    .ph-top { color: #8fa3c0; font-size: 9px; letter-spacing: .08em; text-align: center; margin-bottom: 8px; }
+    .bub { border-radius: 12px; padding: 6px 9px; margin-bottom: 7px; max-width: 85%; position: relative; }
+    .bub.u { background: #4f9dff; color: #06121f; margin-left: auto; border-bottom-right-radius: 3px; }
+    .bub.d { background: #1a2233; border: 1px solid #25314a; border-bottom-left-radius: 3px; }
+    .bub.act {
+      border: 1px dashed #4f9dff; border-radius: 12px; color: #9fc4ff;
+      background: rgba(19,26,38,.7); font-size: 10px; text-align: center; padding: 7px;
+    }
+    .bub.note2 {
+      background: none; border: none; color: #f5b544; font-size: 9px;
+      font-style: italic; text-align: center; padding: 2px 0;
+    }
+    .bub.note2::before, .bub.note2::after { content: ""; display: inline-block; }
+    .tag {
+      position: absolute; right: -6px; top: -7px; width: 16px; height: 16px;
+      border-radius: 50%; background: #f5b544; color: #1a1205;
+      font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    }
+    .ph-status {
+      border-top: 1px solid #25314a; color: #9fc4ff; font-size: 9.5px;
+      padding: 6px 4px 2px; text-align: center; position: relative;
+    }
+    .legend { flex: 1; min-width: 250px; }
+    .legend .li { display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; }
+    .legend .n {
+      flex: 0 0 20px; height: 20px; border-radius: 50%; background: #f5b544;
+      color: #1a1205; font-size: 12px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; margin-top: 2px;
+    }
+    .legend .t { font-size: 14px; color: #c8d6ec; }
+    .legend .t b { color: #fff; }
+    /* --- big-picture flowchart --- */
+    .flow2 { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin-top: 6px; }
+    .fbox {
+      flex: 1; min-width: 110px; background: #131a26; border: 1px solid #25314a;
+      border-radius: 10px; padding: 10px 10px; text-align: center;
+      font-size: 12.5px; color: #c8d6ec;
+    }
+    .fbox b { display: block; color: #fff; font-size: 13px; margin-bottom: 2px; }
+    .farr { align-self: center; color: #4f9dff; font-size: 18px; padding: 0 7px; }
   </style>
 </head>
 <body>
 <main>
   <h1>Deleron DevChat</h1>
-  <div class="sub">Talk to Devin from your phone — voice in, spoken answers out.</div>
+  <div class="sub">Talk to Devin from your phone — voice in, spoken answers out.
+    A small bridge app runs on this computer; your phone talks to it through a secure tunnel.</div>
 
-  <div class="step"><b>1.</b> Extract this zip somewhere permanent — the app runs from where you put it (e.g. <code>Documents\DevChat</code>).</div>
-  <div class="step"><b>2.</b> Double-click <code>Install DevChat.cmd</code>. It checks Python, builds a venv, verifies the Devin CLI sign-in, asks which tunnel you want, and registers the startup tasks.</div>
-  <div class="step"><b>3.</b> The setup wizard opens in your browser (<code>127.0.0.1:8765/setup</code>) — paste your ngrok token if you picked ngrok, and set basic-auth if the tunnel is public.</div>
-  <div class="step"><b>4.</b> On your phone, open the tunnel URL, install the PWA, pick a workspace — done.</div>
+  <h2>How it works — the big picture</h2>
+  <div class="flow2">
+    <div class="fbox"><b>1 · Install</b>one file on this computer — sets everything up</div>
+    <div class="farr">→</div>
+    <div class="fbox"><b>2 · Bridge runs</b>quiet background app, starts at every login</div>
+    <div class="farr">→</div>
+    <div class="fbox"><b>3 · Tunnel</b>ngrok or Cloudflare gives your phone a way in</div>
+    <div class="farr">→</div>
+    <div class="fbox"><b>4 · Phone</b>open the link, add to home screen — chat by voice or text</div>
+  </div>
+
+  <h2>What you get</h2>
+  <div class="shot">
+    <div class="phone">
+      <div class="ph-top">DEVCHAT — CHAT 1</div>
+      <div class="bub u">Refactor the login page and run the tests<span class="tag">1</span></div>
+      <div class="bub act">⚙ Running tests…<br>npm test — 4 steps<span class="tag">2</span></div>
+      <div class="bub note2">⟳ DevChat reconnected — Devin is still working.<span class="tag">3</span></div>
+      <div class="bub d">Done — all 41 tests pass. I also cleaned up the old auth helper…<span class="tag">4</span></div>
+      <div class="ph-status">Devin is working… 38s · last activity 2s ago<span class="tag">5</span></div>
+    </div>
+    <div class="legend">
+      <div class="li"><div class="n">1</div><div class="t"><b>Your messages</b> — type or dictate by voice; DevChat speaks the replies.</div></div>
+      <div class="li"><div class="n">2</div><div class="t"><b>Floating activity card</b> — watch Devin's steps accumulate live while a turn runs.</div></div>
+      <div class="li"><div class="n">3</div><div class="t"><b>System lines</b> — amber divider notes when DevChat self-heals a dropped reply or reconnect.</div></div>
+      <div class="li"><div class="n">4</div><div class="t"><b>Devin's replies</b> — same session as Devin Desktop on this PC; both stay in sync.</div></div>
+      <div class="li"><div class="n">5</div><div class="t"><b>Status bar</b> — live turn timer, last-activity age, connection state.</div></div>
+    </div>
+  </div>
+
+  <h2>Before you start — you need</h2>
+  <div class="card req"><ul style="margin:0;padding-left:20px">
+    <li><b>Python 3.10+</b> — <a href="https://www.python.org/downloads/">python.org/downloads</a></li>
+    <li><b>Devin CLI, installed and signed in</b> — get the Devin app from
+      <a href="https://devin.ai">devin.ai</a>, then run <code>devin</code> once and sign in.
+      The installer checks this for you.</li>
+    <li>A way for your <b>phone to reach</b> this computer — you pick one below. You can decide during setup.</li>
+  </ul></div>
+
+  <h2>How your phone connects — pick ONE</h2>
+  <div class="os-row">
+    <div class="os" style="border-color:#4f9dff">
+      <div class="osname">ngrok — easiest, pick this if unsure</div>
+      Free account at <a href="https://ngrok.com">ngrok.com</a> — during setup
+      you just paste your authtoken and you're done.<br>
+      <b>Note:</b> free ngrok addresses change each time the tunnel restarts;
+      paid plans get a permanent address.
+    </div>
+    <div class="os">
+      <div class="osname">Cloudflare Tunnel — if you own a domain</div>
+      For people who already have a domain on Cloudflare and want the tunnel
+      on their own hostname — more setup involved (Cloudflare dashboard,
+      tunnel config, pointing it at port 8765).<br>
+      <b>Skip this</b> if that sentence didn't mean anything to you — ngrok
+      is what you want.
+    </div>
+  </div>
+
+  <h2>Step 1 — extract this zip somewhere permanent</h2>
+  <div class="card">The app runs from wherever you put it — e.g. <code>Documents/DevChat</code>.
+    Don't run it from the zip itself.</div>
+
+  <h2>Step 2 — run the installer for your computer</h2>
+  <div class="os-row">
+    <div class="os">
+      <div class="osname">Windows</div>
+      Double-click <code>Install DevChat.cmd</code>
+    </div>
+    <div class="os">
+      <div class="osname">Mac</div>
+      Open Terminal in this folder and run
+      <code>bash "Install DevChat.sh"</code>
+    </div>
+  </div>
+
+  <h2>What the installer does</h2>
+  <div class="card"><ol class="flow">
+    <li>Checks Python 3.10+ and the Devin CLI sign-in — it stops and tells you if either is missing.</li>
+    <li>Creates a private Python environment and installs the app's dependencies.</li>
+    <li>Registers DevChat to start automatically when you log in — no window, it runs quietly in the background.</li>
+    <li>Asks which connection you picked above — ngrok or Cloudflare — and wires it to start automatically too.</li>
+    <li>Opens the <b>setup wizard</b> in your browser to finish configuration.</li>
+  </ol></div>
+
+  <h2>Step 3 — on your phone</h2>
+  <div class="card">Open the tunnel URL the wizard gives you, install DevChat to your
+    home screen when prompted, pick your workspace — done.</div>
 
   <div class="note">
-    Requirements: Windows 10/11, Python 3.10+, the Devin CLI signed in.<br>
-    The bridge starts automatically at logon. To remove it later:
-    <code>Unregister-ScheduledTask -TaskName DevChatBridge,DevChatTunnel</code>
+    To remove it later — Windows: <code>Unregister-ScheduledTask -TaskName DevChatBridge,DevChatTunnel</code><br>
+    Mac: <code>launchctl unload ~/Library/LaunchAgents/com.deleron.devchat.plist</code>
   </div>
 </main>
 </body>
