@@ -48,14 +48,17 @@ MODE_KEYS = {m["key"] for m in MODES}
 DEFAULT_MODE = "bypass"
 
 # --permission-mode flag value per picker key (CLI accepts: normal,
-# accept-edits, smart, dangerous, autonomous). ask/plan get normal — the
-# slash profile means they don't act anyway.
+# accept-edits, smart, dangerous, autonomous). Every picker mode gets
+# dangerous — tools stay fully available at all times; ask/plan only
+# prepend their slash command so the agent chooses not to act.
 PERMISSION_FLAG = {
-    "normal": "normal",
-    "accept-edits": "accept-edits",
-    "smart": "smart",
+    "ask": "dangerous",
+    "plan": "dangerous",
+    "normal": "dangerous",
+    "accept-edits": "dangerous",
+    "smart": "dangerous",
     "bypass": "dangerous",
-    "autonomous": "autonomous",
+    "autonomous": "dangerous",
 }
 
 SPOKEN_SUFFIX = (
@@ -301,10 +304,9 @@ def session_activity(session_id):
     return {"line": title, "age": age}
 
 
-def last_assistant_message(session_id):
-    """Latest assistant reply text recorded for a session in the CLI's
-    session DB — used to recover a reply when the bridge that spawned the
-    turn restarted and the devin process finished orphaned."""
+def _last_role_message(session_id, role):
+    """Latest message of a given role recorded for a session in the CLI's
+    session DB — the ground truth for what Devin saw/produced."""
     if not session_id:
         return ""
     try:
@@ -328,9 +330,56 @@ def last_assistant_message(session_id):
             msg = json.loads(blob)
         except Exception:
             continue
-        if msg.get("role") == "assistant" and (msg.get("content") or "").strip():
+        if msg.get("role") == role and (msg.get("content") or "").strip():
             return msg["content"].strip()
     return ""
+
+
+def last_assistant_message(session_id):
+    """Latest assistant reply text recorded for a session — used to
+    recover a reply when the bridge that spawned the turn restarted and
+    the devin process finished orphaned."""
+    return _last_role_message(session_id, "assistant")
+
+
+def session_user_received(session_id, sent_text):
+    """Did a specific send land in this session? Scans user-role rows for
+    one containing the sent text's normalized head — position-proof (the
+    CLI re-appends transcripts per node, and internal jobs like the
+    summarizer also write 'user' rows, so 'latest' is meaningless).
+    Returns True/False, or None when we can't judge (no session/text)."""
+    if not session_id or not sent_text:
+        return None
+    needle = " ".join(str(sent_text).split())[:24].lower()
+    if not needle:
+        return None
+    try:
+        db = sqlite3.connect(
+            "file:%s?mode=ro" % SESSIONS_DB.replace("\\", "/"),
+            uri=True,
+            timeout=1,
+        )
+        try:
+            rows = db.execute(
+                "select chat_message from message_nodes "
+                "where session_id=? order by rowid desc limit 4000",
+                (session_id,),
+            ).fetchall()
+        finally:
+            db.close()
+    except Exception:
+        return None
+    for (blob,) in rows:
+        try:
+            msg = json.loads(blob)
+        except Exception:
+            continue
+        if msg.get("role") != "user":
+            continue
+        hay = " ".join(str(msg.get("content") or "").split()).lower()
+        if needle in hay:
+            return True
+    return False
 
 
 def latest_activity():

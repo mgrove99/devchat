@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "133";
+const APP_VERSION = "137";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -69,6 +69,7 @@ const fbMsgCount = $("fbMsgCount"), fbThreadMsgCount = $("fbThreadMsgCount");
 const fbThreadTitle = $("fbThreadTitle"), fbThreadMeta = $("fbThreadMeta");
 const fbThreadMsgs = $("fbThreadMsgs"), fbTicketActions = $("fbTicketActions");
 const fbThreadMsg = $("fbThreadMsg"), fbThreadStatus = $("fbThreadStatus"), fbThreadSend = $("fbThreadSend");
+const fbFrame = $("fbFrame");
 const updBanner = $("updBanner"), updText = $("updText");
 const updLink = $("updLink"), updDismiss = $("updDismiss");
 const sbColorBtn = $("sbColorBtn"), sbColorPicker = $("sbColorPicker");
@@ -591,6 +592,7 @@ function resetChatView() {
   clearAttachments();
   lastUserEl = null;
   awaitingReply = false;
+  syncNoted = {};
   actJob = null;
   actSig = "";
   actEntries = [];
@@ -604,7 +606,13 @@ function renderMsg(m) {
   if (seenIds.has(m.id)) return;
   seenIds.add(m.id);
   const div = document.createElement("div");
-  div.className = "msg " + (m.role === "user" ? "user" : "devin");
+  /* "note" rows are DevChat's own sync-check markers — rendered as the
+     small dashed internal line, not a Devin bubble. */
+  div.className =
+    "msg " +
+    (m.role === "user" ? "user"
+      : m.role === "note" ? "note" + (m.warn ? " warn" : "")
+      : "devin");
   let text = m.text || "";
   if (m.role === "devin") {
     text = text.replace(/<spoken>[\s\S]*?<\/spoken>/gi, "").trim();
@@ -635,6 +643,7 @@ function renderMsg(m) {
   if (m.role === "user") {
     lastUserEl = div;
     awaitingReply = true;
+    syncNoted = {}; // new send → fresh disconnect-check notes
     chat.scrollTop = chat.scrollHeight;
     /* Same-poll layout shifts (status bar sliding in right after) can
        still clip the bottom — re-assert next frame so the whole bubble
@@ -1445,6 +1454,52 @@ async function pollJob(jid) {
     liveJobs.delete(jid);
   }
 }
+
+/* ---------- disconnect check ----------
+   If the last bubble on screen is YOUR message and no Devin activity is
+   showing for this chat, the UI looks dead — even when a turn is quietly
+   alive or a send/reply got lost. Every ~45s (and on return to the
+   foreground) ask the bridge for ground truth and self-heal: re-attach
+   the activity feed, pull in a reply that never displayed, or flag a
+   send that never landed. */
+let syncNoted = {}; // verdict notes already shown for the current send
+
+async function syncCheck() {
+  if (document.hidden || pollWall) return;
+  if (!awaitingReply || micHold || !chatId) return;
+  let d;
+  try { d = await (await fetch("api/sync-check?chat_id=" + chatId)).json(); }
+  catch (_) { return; }
+  if (!d || !d.awaiting || (d.chat && d.chat !== chatId)) return;
+  const noted = syncNoted;
+  if (d.verdict === "working") {
+    /* Devin's turn is still alive — bring the feed/status back. */
+    pollState();
+    if (d.job_id && !liveJobs.has(d.job_id)) {
+      liveJobs.add(d.job_id);
+      pollJob(d.job_id);
+    }
+    if (!noted.working) {
+      noted.working = true;
+      setStatusText("Devin is still working — reconnecting.", 8);
+    }
+  } else if (d.verdict === "recovered" && d.msg) {
+    pollState(); // renders the persisted "retrieved reply" note + reply
+    setStatusText("Devin's reply caught up.", 8);
+    speak("Devin's reply came through.");
+  } else if (d.verdict === "unreceived" && !noted.unreceived) {
+    noted.unreceived = true;
+    pollState(); // renders the persisted warn note
+    setStatusText("That last message may not have reached Devin.", 10);
+  } else if (d.verdict === "waiting" && !noted.waiting) {
+    noted.waiting = true;
+    setStatusText("Still waiting on Devin — checking in the background.", 8);
+  }
+}
+setInterval(syncCheck, 45000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) setTimeout(syncCheck, 3000);
+});
 
 /* ---------- speech out ---------- */
 function sanitizeForSpeech(text) {
@@ -3159,8 +3214,22 @@ function fbNote(text, cls) {
 }
 fbBar.onclick = async () => {
   menuSheet.hidden = true;
-  await loadFeedbackMeta();
   fbNote("");
+  /* Hosted bundle wins when the bridge can serve it (it version-checks the
+     portal itself); the native form below is the offline/legacy fallback. */
+  let hosted = false;
+  try { hosted = (await fetch("api/feedback/ui")).ok; } catch (_) {}
+  if (hosted) {
+    fbListView.hidden = true;
+    fbFrame.hidden = false;
+    fbFrame.src = "api/feedback/ui?t=" + Date.now();
+    fbSheet.hidden = false;
+    loadFeedbackMeta();
+    return;
+  }
+  fbFrame.hidden = true;
+  fbListView.hidden = false;
+  await loadFeedbackMeta();
   // Replies waiting → open straight to the ticket list, like TrayOps.
   if (fbLastUnread > 0) fbHistory.checked = true;
   fbSheet.hidden = false;

@@ -268,6 +268,21 @@ body { display: flex; flex-direction: column; }
   background: transparent; border: 1px dashed var(--warn);
   color: var(--warn); font-size: calc(13px * var(--chatfs, 1));
 }
+/* Internal sync-check markers persisted in the transcript — a divider-
+   style system stamp (dashed rules flanking small dim text), clearly
+   not a chat bubble, so background self-heals stay visible in history. */
+.msg.note {
+  align-self: stretch; max-width: 100%; text-align: center;
+  display: flex; align-items: center; gap: 10px;
+  background: transparent; border: none; border-radius: 0;
+  color: var(--warn); font-style: italic;
+  font-size: calc(11px * var(--chatfs, 1)); padding: 4px 2px;
+}
+.msg.note::before, .msg.note::after {
+  content: ""; flex: 1; border-top: 1px dashed rgba(245, 181, 68, .4);
+}
+.msg.note.warn { font-style: normal; }
+.msg.note.warn::before, .msg.note.warn::after { border-top-color: var(--warn); }
 /* Live activity bubble — floating card pinned above the dock while a
    Devin turn runs. The step list stays visible so each new tool call
    visibly accumulates; tap the head to fold to the latest step. After
@@ -929,6 +944,9 @@ button.menu-item.color-row {
   color: #fbbf24; border-top: 1px solid #475569; padding-top: 14px; margin: 14px 2px 10px;
 }
 .fb-new-title::before { content: "+ "; }
+/* Hosted feedback bundle iframe — the portal-served form replaces the
+   native one when the bridge can fetch it (native stays as fallback). */
+.fb-frame { width: 100%; height: min(72vh, 620px); border: none; background: #0f172a; border-radius: 8px; }
 #fbTicketList {
   max-height: 220px; overflow-y: auto; margin-bottom: 10px;
   border: 1px solid #334155; border-radius: 8px; background: #0b0f19;

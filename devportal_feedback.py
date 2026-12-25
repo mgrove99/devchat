@@ -38,8 +38,11 @@ def install_id():
     return iid
 
 
-def client_info(ui_version=""):
-    return {
+def client_info(ui_version="", submitter=None):
+    """Bridge-side facts plus, when given, a 'submitter' block describing
+    the device actually held by the user (the phone browser's UA etc.) —
+    without it every ticket only ever describes the PC running this."""
+    info = {
         "version": ui_version or "",
         "app": APP_ID,
         "os": "%s %s" % (platform.system(), platform.release()),
@@ -48,6 +51,23 @@ def client_info(ui_version=""):
         "python": platform.python_version(),
         "installId": install_id(),
     }
+    if submitter:
+        info["submitter"] = submitter
+        # Portal sanitizeClientInfo only keeps whitelisted SCALARS — nested
+        # objects are dropped — so the phone facts also go out flat as sub*.
+        flat = {
+            "subUa": submitter.get("ua"),
+            "subPlatform": submitter.get("platform"),
+            "subOsName": submitter.get("osName"),
+            "subOsVersion": submitter.get("osVersion"),
+            "subModel": submitter.get("model"),
+            "subMobile": submitter.get("mobile"),
+            "subScreen": submitter.get("screen"),
+            "subLang": submitter.get("lang"),
+            "subTouch": submitter.get("touch"),
+        }
+        info.update({k: v for k, v in flat.items() if v is not None and v != ""})
+    return info
 
 
 def _headers():
@@ -79,7 +99,14 @@ def _get(path):
         return json.loads(body) if body.strip() else {}
 
 
-def send_feedback(subject, message, want_reply=False, name="", ui_version=""):
+def get_text(path, timeout=8):
+    """Raw text fetch — for the hosted feedback UI bundle (not JSON)."""
+    req = urllib.request.Request(PORTAL_URL + path, headers=_headers())
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
+def send_feedback(subject, message, want_reply=False, name="", ui_version="", submitter=None):
     """Forward one feedback submission to the portal. A non-blank name is
     remembered locally so the form never asks twice; blank is never
     re-prompted either — the field just stays empty."""
@@ -93,11 +120,11 @@ def send_feedback(subject, message, want_reply=False, name="", ui_version=""):
         "message": (message or "").strip()[:8000],
         "wantReply": bool(want_reply),
         "name": name,
-        "clientInfo": client_info(ui_version),
+        "clientInfo": client_info(ui_version, submitter),
     })
 
 
-def reply(thread_id, message, want_reply=None, reopen=False, ui_version=""):
+def reply(thread_id, message, want_reply=None, reopen=False, ui_version="", submitter=None):
     """User reply on an existing thread — same endpoint TrayOps uses.
     reopen=True resurrects a closed ticket with the reply attached."""
     return _post("/feedback/reply", {
@@ -106,7 +133,7 @@ def reply(thread_id, message, want_reply=None, reopen=False, ui_version=""):
         "message": (message or "").strip()[:8000],
         "wantReply": want_reply,
         "reopen": bool(reopen),
-        "clientInfo": client_info(ui_version),
+        "clientInfo": client_info(ui_version, submitter),
     })
 
 

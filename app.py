@@ -332,6 +332,7 @@ class FeedbackBody(BaseModel):
     message: str = ""
     wantReply: bool = False
     name: str = ""
+    device: dict = {}               # submitter's device info from navigator.*
 
 
 class FeedbackReadBody(BaseModel):
@@ -343,6 +344,7 @@ class FeedbackReplyBody(BaseModel):
     message: str = ""
     wantReply: bool | None = None
     reopen: bool = False
+    device: dict = {}               # submitter's device info from navigator.*
 
 
 class SetupBody(BaseModel):
@@ -674,6 +676,13 @@ def api_send(body: SendBody):
         chat_id,
         attachments=[{k: a[k] for k in ("id", "name", "size", "mime")} for a in attachments],
     )
+    # What was sent + when — the sync-check endpoint compares this against
+    # the session DB's last user row to catch sends that never landed.
+    store.set_chat(
+        chat_id,
+        last_send={"text": display, "at": time.time()},
+        sync_flags={},
+    )
     _queue.put((jid, prompt_text, mode, model, workspace, session_id, control, chat_id))
     return {"job_id": jid, "queued": _busy()}
 
@@ -685,6 +694,101 @@ def api_job(jid: str):
     if not job:
         return JSONResponse({"error": "unknown job"}, status_code=404)
     return job
+
+
+@app.get("/api/sync-check")
+def api_sync_check(chat_id: str = ""):
+    """Background disconnect check. When the UI's last bubble is a user
+    message and nothing is showing as active, this answers why:
+    - working    → a job/session still lives; UI re-attaches its feed
+    - recovered  → a reply landed in the session DB but never displayed;
+                   it's appended to the transcript here and returned
+    - unreceived → the last send never registered in the session DB;
+                   UI flags it for resend
+    - waiting    → Devin got it but produced no reply/activity yet"""
+    cid = chat_id or store.get("active_chat")
+    chat = next((c for c in store.get("chats") or [] if c.get("id") == cid), {})
+    transcript = chat.get("transcript") or []
+    sid = chat.get("session_id")
+    # Internal "note" rows are DevChat's own markers, not conversation —
+    # skip them when deciding whether the last real bubble was a send.
+    last_row = next(
+        (m for m in reversed(transcript) if m.get("role") in ("user", "devin")),
+        None,
+    )
+    last_devin = next(
+        (m.get("text") or "" for m in reversed(transcript) if m.get("role") == "devin"),
+        "",
+    )
+
+    def sync_note(key, text, warn=False):
+        """Leave a small internal line in the chat (once per send) so the
+        self-heal stays visible in history instead of silent."""
+        flags = chat.get("sync_flags") or {}
+        if flags.get(key):
+            return
+        flags[key] = True
+        store.set_chat(cid, sync_flags=flags)
+        store.append_msg("note", text, cid, warn=warn)
+    out = {
+        "ok": True,
+        "chat": cid,
+        "awaiting": bool(last_row and last_row.get("role") == "user"),
+        "verdict": "ok",
+    }
+    if not out["awaiting"]:
+        return out
+    pending = _pending_jobs()
+    own = [j for j in pending if not j.get("chat") or j["chat"] == cid]
+    act = runner.session_activity(sid) if sid else None
+    fresh = act is not None and act.get("age") is not None and act["age"] <= 240
+    if own or fresh:
+        sync_note("reconnected", "⟳ DevChat reconnected — Devin is still working.")
+        out["verdict"] = "working"
+        out["job_id"] = own[0]["id"] if own else None
+        out["activity"] = act
+        return out
+    if sid:
+        reply = runner.last_assistant_message(sid)
+        if reply and reply != last_devin:
+            store.append_msg(
+                "note",
+                "⌁ DevChat retrieved Devin's reply — it hadn't shown up.",
+                cid,
+            )
+            mid = store.append_msg("devin", reply, cid)
+            store.set_chat(cid, last_spoken=runner.extract_spoken(reply))
+            out["verdict"] = "recovered"
+            out["msg"] = {"id": mid, "role": "devin", "text": reply}
+            return out
+        # Session lags a few seconds after send — only flag 'unreceived'
+        # once the send is old enough to have certainly been recorded.
+        last_send = chat.get("last_send") or {}
+        sent_at = last_send.get("at") or 0
+        if sent_at and time.time() - sent_at > 30:
+            if runner.session_user_received(sid, last_send.get("text")) is False:
+                sync_note(
+                    "unreceived",
+                    "Your last message may not have reached Devin — try sending it again.",
+                    warn=True,
+                )
+                out["verdict"] = "unreceived"
+                out["sent"] = last_send.get("text") or ""
+                return out
+    else:
+        last_send = chat.get("last_send") or {}
+        if (last_send.get("at") or 0) and time.time() - last_send["at"] > 45:
+            # First send of a chat never produced a session at all.
+            sync_note(
+                "unreceived",
+                "Your last message may not have reached Devin — try sending it again.",
+                warn=True,
+            )
+            out["verdict"] = "unreceived"
+            out["sent"] = last_send.get("text") or ""
+            return out
+    out["verdict"] = "waiting"
+    return out
 
 
 def _cancel_pending(scope_chat=None, label="■ Stopped."):
@@ -837,8 +941,26 @@ def api_client_log(body: LogBody):
 # The phone never talks to the portal directly: these endpoints forward
 # with the shared app secret, so the secret stays on the bridge machine.
 
+def _submitter(request, device):
+    """Who actually sent this — the browser's navigator.* payload plus the
+    request's real User-Agent (ground truth for phone model + OS; a forged
+    body field can't overwrite it)."""
+    sub = {}
+    for k, v in (device or {}).items():
+        if isinstance(v, str):
+            sub[k] = v[:300]
+        elif isinstance(v, (bool, int, float)):
+            sub[k] = v
+        elif isinstance(v, dict):
+            sub[k] = {str(kk)[:40]: str(vv)[:200] for kk, vv in list(v.items())[:20]}
+    ua = request.headers.get("user-agent")
+    if ua:
+        sub["ua"] = ua[:500]
+    return sub or None
+
+
 @app.post("/api/feedback")
-def api_feedback(body: FeedbackBody):
+def api_feedback(body: FeedbackBody, request: Request):
     if not devportal.configured():
         return JSONResponse(
             {"ok": False, "error": "Feedback is not configured on this bridge yet."},
@@ -853,6 +975,7 @@ def api_feedback(body: FeedbackBody):
             want_reply=body.wantReply,
             name=body.name,
             ui_version=_ui_version(),
+            submitter=_submitter(request, body.device),
         )
         return {"ok": True, "result": res}
     except Exception as exc:
@@ -899,7 +1022,7 @@ def api_feedback_read(body: FeedbackReadBody):
 
 
 @app.post("/api/feedback/reply")
-def api_feedback_reply(body: FeedbackReplyBody):
+def api_feedback_reply(body: FeedbackReplyBody, request: Request):
     """User replies inside a thread — the chat half of the feedback loop."""
     if not devportal.configured():
         return JSONResponse({"ok": False, "error": "not configured"}, status_code=503)
@@ -912,6 +1035,7 @@ def api_feedback_reply(body: FeedbackReplyBody):
             want_reply=body.wantReply,
             reopen=body.reopen,
             ui_version=_ui_version(),
+            submitter=_submitter(request, body.device),
         )
         return {"ok": True, "result": res}
     except Exception as exc:
@@ -936,6 +1060,35 @@ def api_feedback_reopen(body: FeedbackReadBody):
         return {"ok": True, "result": devportal.reopen_thread(body.threadId)}
     except Exception as exc:
         return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
+
+
+FB_BUNDLE_CACHE = os.path.join(_HERE, "fb-bundle-cache.html")
+
+
+@app.get("/api/feedback/ui")
+def api_feedback_ui():
+    """Hosted feedback bundle: version-check the portal on every open and
+    re-download when /fb/version.json changed; otherwise serve the cache.
+    The FB_CONFIG the bundle expects is injected here (proxy mode — the
+    app secret never leaves the bridge)."""
+    try:
+        latest = str((devportal._get("/fb/version.json") or {}).get("v") or "")
+        if latest and latest != (store.get("fb_ui_version") or ""):
+            html = devportal.get_text("/fb/bundle.html")
+            if "<html" in html.lower():
+                with open(FB_BUNDLE_CACHE, "w", encoding="utf-8") as f:
+                    f.write(html)
+                store.set_state(fb_ui_version=latest)
+    except Exception:
+        pass  # portal unreachable — serve whatever we have cached
+    try:
+        with open(FB_BUNDLE_CACHE, encoding="utf-8") as f:
+            html = f.read()
+    except OSError:
+        return JSONResponse({"ok": False, "error": "feedback ui unavailable"}, status_code=503)
+    inject = '<script>window.FB_CONFIG={"mode":"proxy","api":"/api/feedback"};</script>'
+    html = html.replace("</body>", inject + "</body>", 1) if "</body>" in html else html + inject
+    return HTMLResponse(html)
 
 
 # ---------- first-run setup wizard ----------

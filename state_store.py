@@ -46,6 +46,8 @@ def _load():
         data = {}
     _state = dict(DEFAULTS)
     _state.update({k: v for k, v in data.items() if k in DEFAULTS})
+    # Mode never persists — every bridge start begins in bypass.
+    _state["mode"] = DEFAULTS["mode"]
     if not isinstance(_state["chats"], list) or not _state["chats"]:
         legacy_transcript = _state["transcript"]
         _state["chats"] = [{
@@ -151,12 +153,14 @@ def chats_list():
         ]
 
 
-def append_msg(role, text, chat_id=None, attachments=None):
+def append_msg(role, text, chat_id=None, attachments=None, warn=False):
     with _lock:
         st = _load()
         st["counter"] += 1
         c = _chat(chat_id)
         msg = {"id": st["counter"], "role": role, "text": text}
+        if warn:
+            msg["warn"] = True
         if attachments:
             msg["attachments"] = attachments
         c["transcript"].append(msg)
@@ -189,6 +193,8 @@ def new_chat(title=None):
         }
         st["chats"].append(c)
         st["active_chat"] = c["id"]
+        # New chats always open in bypass mode.
+        st["mode"] = DEFAULTS["mode"]
     save()
     return dict(c)
 
