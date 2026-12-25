@@ -246,11 +246,12 @@
     .chat-body { flex: 1; padding: 12px 11px 8px; overflow: hidden; position: relative; }
     .sbar {
       position: absolute; right: 2px; top: 10px; bottom: 10px; width: 3px;
-      border-radius: 2px; background: rgba(255,255,255,.06);
+      border-radius: 2px; background: rgba(255,255,255,.12);
     }
     .sbar::before {
-      content: ""; display: block; width: 100%; height: 34%; margin-top: 40%;
-      border-radius: 2px; background: rgba(160,205,255,.35);
+      content: ""; display: block; position: absolute; top: 62%;
+      width: 100%; height: 30%;
+      border-radius: 2px; background: rgba(255,255,255,.75);
     }
     .bub { border-radius: 15px; padding: 7px 10px; margin-bottom: 8px;
       max-width: 82%; position: relative; font-size: 10.8px; line-height: 1.4; }
@@ -321,7 +322,7 @@
     }
     .dc-sq b { font-size: 9px; }
     .dc-usage {
-      margin: 5px 0 0 auto; width: fit-content;
+      margin: 5px 0 0 auto; width: fit-content; position: relative;
       background: #1a2334; border: 1px solid #25314a; border-radius: 10px;
       color: #8fa3c0; font-size: 7px; padding: 2px 8px;
       font-family: ui-monospace, Consolas, monospace;
@@ -406,7 +407,7 @@
         </div>
         <div class="dc-ws">📁 MyPC\devin_voice_bridge</div>
         <div class="chat-body">
-          <div class="sbar"></div>
+          <div class="sbar"><span class="tag" style="right:8px;top:70%">16</span></div>
           <div class="bub u">Refactor the login page and run the tests<span class="tag">1</span></div>
           <div class="bub act"><span class="act-t">Devin activity</span><b>⚙</b> Devin is working… <span style="background:rgba(79,157,255,.15);color:#4f9dff;border-radius:8px;padding:0 6px;font-size:8.5px">4</span> ▾<span class="tag">2</span></div>
           <div class="bub note2">⟳ DevChat reconnected — Devin is still working.<span class="tag">3</span></div>
@@ -425,7 +426,7 @@
             <span class="dc-sq"><b>■</b>Stop all<span class="tag" style="right:2px">8</span></span>
             <span class="dc-sq"><b>⟳</b>Replay<span class="tag" style="right:2px">9</span></span>
           </div>
-          <div class="dc-usage">D 100% · W 100%</div>
+          <div class="dc-usage">D 100% · W 100%<span class="tag" style="right:-6px;top:-9px">17</span></div>
         </div>
         <div class="home-ind"></div>
       </div>
@@ -448,6 +449,8 @@
       <div class="li"><div class="n">13</div><div class="t"><b>Attach</b> — the 📎 in the bottom-left. Attach photos or files from your phone straight into the chat (screenshots work great).</div></div>
       <div class="li"><div class="n">14</div><div class="t"><b>Send — and stop</b> — tap ↑ to send. While Devin works, it turns into a ■ stop sign — tap it to stop <b>just this chat</b> (everything else keeps running).</div></div>
       <div class="li"><div class="n">15</div><div class="t"><b>Settings + unread replies</b> — the ⋮ button opens Settings (text size, bubble look, done chime, scrollbars, send feedback). The little amber number on it counts <b>unread feedback replies</b> — see a 1? A reply is waiting for you inside.</div></div>
+      <div class="li"><div class="n">16</div><div class="t"><b>Scrollbar</b> — a slim bar shows where you are in a long chat; drag it to jump. <i>(adjustable via Settings)</i></div></div>
+      <div class="li"><div class="n">17</div><div class="t"><b>Devin usage</b> — the small numbers at the bottom: how much of your Devin daily / weekly allowance is left. <i>(pick which numbers show via Settings → Usage)</i></div></div>
     </div>
   </div>
 
