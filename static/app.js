@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "137";
+const APP_VERSION = "141";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -86,12 +86,12 @@ let rec = null;
    the phone "unmuted itself" whenever the page got reloaded. */
 let voiceOn = localStorage.getItem("dvb_voice") === "on";
 /* re-mic after reply — same persisted pref as before, now a Settings
-   toggle button instead of a dock checkbox. Default on. */
-let remic = localStorage.getItem("dvb_remic") !== "off";
+   toggle button instead of a dock checkbox. Default off. */
+let remic = localStorage.getItem("dvb_remic") === "on";
 /* Done chime — audible "Devin finished" cue, independent of voice mute.
    Default on; persists like the other prefs. */
 let chimeOn = localStorage.getItem("dvb_chime") !== "off";
-let chimeSound = localStorage.getItem("dvb_chime_sound") || "classic";
+let chimeSound = localStorage.getItem("dvb_chime_sound") || "blip";
 /* Chat id whose pending work we're watching for the done-chime, plus a
    short suppression window so a manual ■ Stop doesn't chime. */
 let chimeHoldChat = null;
@@ -382,8 +382,20 @@ function addAttachmentFile(file) {
   trackAttachmentUpload(p);
 }
 
-attachBtn.onclick = () => attachInput.click();
-composerAttach.onclick = () => attachInput.click();
+let attachBlocked = false;
+let attachToastTimer = null;
+const tryAttach = () => {
+  if (attachBlocked) {
+    fbToast.textContent = "This model can't attach images.";
+    fbToast.hidden = false;
+    clearTimeout(attachToastTimer);
+    attachToastTimer = setTimeout(() => { fbToast.hidden = true; }, 3500);
+    return;
+  }
+  attachInput.click();
+};
+attachBtn.onclick = tryAttach;
+composerAttach.onclick = tryAttach;
 attachInput.addEventListener("change", () => {
   const files = [...(attachInput.files || [])];
   attachInput.value = "";
@@ -2257,15 +2269,15 @@ paintChime();
    (same any-color chart as scrollbars), and border width. Everything is
    per-device localStorage and live-applies behind the translucent veil. */
 let actBubbleOn = localStorage.getItem("dvb_actbubble") !== "off";
-let actColor = localStorage.getItem("dvb_actcolor") || "#a0cdff";
-if (!/^#[0-9a-f]{6}$/i.test(actColor)) actColor = "#a0cdff";
+let actColor = localStorage.getItem("dvb_actcolor") || "#0ee05e";
+if (!/^#[0-9a-f]{6}$/i.test(actColor)) actColor = "#0ee05e";
 let actBorderWidth = parseInt(localStorage.getItem("dvb_actborderw"), 10);
 if (!Number.isFinite(actBorderWidth)) actBorderWidth = 2;
 actBorderWidth = Math.min(8, Math.max(0, actBorderWidth));
 /* See-through percent: 0 = solid card, 90 = barely there (the rim,
    dashed ring, glow, and blur stay — only the fill fades). */
 let actAlpha = parseInt(localStorage.getItem("dvb_actalpha"), 10);
-if (!Number.isFinite(actAlpha)) actAlpha = 55;
+if (!Number.isFinite(actAlpha)) actAlpha = 60;
 actAlpha = Math.min(90, Math.max(0, actAlpha));
 let actPicker = null;
 function applyActStyle() {
@@ -2721,6 +2733,13 @@ function setBadge() {
       : esc(currentModelUid || "Model…")) + clipHtml(m);
   modelBadge.className =
     "model-badge" + (m && m.tier ? " tier-" + tierClass(m.tier) : "");
+  const noAttach = !!m && m.img === false;
+  attachBlocked = noAttach;
+  attachBtn.classList.toggle("clip-off", noAttach);
+  composerAttach.classList.toggle("clip-off", noAttach);
+  attachBtn.title = noAttach
+    ? "This model can't attach images"
+    : "Attach image";
 }
 
 modelBadge.onclick = () =>

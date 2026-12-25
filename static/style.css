@@ -184,6 +184,14 @@ body { display: flex; flex-direction: column; }
   transform: rotate(-38deg); border-radius: 1px;
 }
 .clip.unk { color: var(--dim); opacity: .55; }
+/* Same slashed paperclip on the dock attach buttons when the current
+   model can't view images — mirrors .clip.no on the model badge. */
+.attach-btn.clip-off, .composer-attach.clip-off { color: var(--bad); position: relative; }
+.attach-btn.clip-off::after, .composer-attach.clip-off::after {
+  content: ""; position: absolute; left: 6px; right: 6px; top: 52%;
+  height: 2px; background: var(--bad);
+  transform: rotate(-38deg); border-radius: 1px;
+}
 
 .chat-wrap { flex: 1; min-height: 0; position: relative; }
 .chat {

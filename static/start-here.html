@@ -47,6 +47,46 @@
     }
     .note { color: #8fa3c0; font-size: 13px; margin-top: 26px; }
 
+    /* ---------- settings sheet mock ---------- */
+    .set-mock { flex: 1; display: flex; flex-direction: column; padding: 8px 10px; }
+    .set-title {
+      font-size: 11px; font-weight: 800; letter-spacing: .18em; color: #b9c8e2;
+      padding: 6px 2px 12px; display: flex; align-items: center;
+    }
+    .set-x {
+      margin-left: auto; width: 26px; height: 26px; border-radius: 9px;
+      background: #0d1320; color: #c9d6ee; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .set-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
+    }
+    .stile {
+      background: #1a2334; border: 1px solid #25314a; border-radius: 13px;
+      padding: 11px 4px 8px; text-align: center; position: relative;
+    }
+    .stile .si { font-size: 14px; display: block; margin-bottom: 4px; }
+    .stile .sl { font-size: 8.5px; font-weight: 600; color: #dbe6f5; line-height: 1.2; display: block; }
+    .stile .ss { font-size: 7.5px; color: #8fa3c0; display: block; margin-top: 2px; }
+    .stile.on { background: #4f9dff; border-color: #4f9dff; }
+    .stile.on .sl, .stile.on .ss { color: #06121f; }
+    .set-fb {
+      margin-top: 10px; border: 1px solid #3b5a86; border-radius: 13px;
+      color: #4f9dff; font-size: 10.5px; font-weight: 700; text-align: center;
+      padding: 10px 4px; position: relative;
+    }
+    .set-about { margin-top: 12px; display: flex; gap: 10px; align-items: center; position: relative; }
+    .set-about .a-logo {
+      width: 44px; height: 44px; border-radius: 10px; flex: none;
+      background: linear-gradient(150deg, #7fc3ff, #f2b64b);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 800; color: #06121f; text-align: center;
+      line-height: 1.1;
+    }
+    .set-about .a-name { font-size: 11px; font-weight: 700; color: #e8f0f8; }
+    .set-about .a-sub, .set-about .a-ver { font-size: 8.5px; color: #8fa3c0; display: block; }
+
     /* ---------- big-picture diagram ---------- */
     .diagram {
       display: flex; align-items: stretch; gap: 0; flex-wrap: wrap;
@@ -203,7 +243,15 @@
       font-family: ui-monospace, Consolas, monospace;
       border-bottom: 1px solid #1c2637;
     }
-    .chat-body { flex: 1; padding: 12px 11px 8px; overflow: hidden; }
+    .chat-body { flex: 1; padding: 12px 11px 8px; overflow: hidden; position: relative; }
+    .sbar {
+      position: absolute; right: 2px; top: 10px; bottom: 10px; width: 3px;
+      border-radius: 2px; background: rgba(255,255,255,.06);
+    }
+    .sbar::before {
+      content: ""; display: block; width: 100%; height: 34%; margin-top: 40%;
+      border-radius: 2px; background: rgba(160,205,255,.35);
+    }
     .bub { border-radius: 15px; padding: 7px 10px; margin-bottom: 8px;
       max-width: 82%; position: relative; font-size: 10.8px; line-height: 1.4; }
     .bub.u { background: #4f9dff; color: #06121f;
@@ -212,10 +260,11 @@
       border-bottom-left-radius: 4px; max-width: 96%; font-size: 10.5px;
       color: #d5e1f2; }
     .bub.act {
-      border: 1px solid #25314a; color: #dbe6f5; max-width: 96%;
-      background: rgba(19,26,38,.9); font-size: 9.5px;
-      border-radius: 14px; padding: 7px 9px;
-      box-shadow: 0 6px 18px rgba(0,0,0,.5);
+      border: 1.5px solid rgba(14,224,94,.55); color: #dbe6f5;
+      width: 52%; max-width: 52%; margin-left: auto; margin-right: auto;
+      background: rgba(19,26,38,.55); font-size: 9px; text-align: center;
+      border-radius: 16px; padding: 6px 8px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.45);
     }
     .bub.act .act-t { display: block; font-size: 6.5px; letter-spacing: .08em;
       text-transform: uppercase; color: #8fa3c0; margin-bottom: 2px; }
@@ -353,10 +402,11 @@
           <span class="dc-chip">BYPASS<span class="tag" style="right:-8px">12</span></span>
           <span class="dc-ic chat">💬1<small>Chat 1</small><span class="tag" style="right:-7px">11</span></span>
           <span class="dc-ic model">SWE-2 Medium · Free 📎<span class="tag" style="right:-7px">10</span></span>
-          <span class="dc-ic" style="position:relative">⋮<span style="position:absolute;right:-4px;top:-6px;min-width:13px;height:13px;border-radius:7px;background:#f5b544;color:#1a1205;font-size:8px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px">1</span><span class="tag" style="right:-7px;top:14px">15</span></span>
+          <span class="dc-ic" style="position:relative">⋮<span style="position:absolute;right:-4px;top:-5px;min-width:15px;height:9px;border-radius:50%;background:#ff7a1a;color:#1a1205;font-size:7px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px">1</span><span class="tag" style="right:-7px;top:14px">15</span></span>
         </div>
         <div class="dc-ws">📁 MyPC\devin_voice_bridge</div>
         <div class="chat-body">
+          <div class="sbar"></div>
           <div class="bub u">Refactor the login page and run the tests<span class="tag">1</span></div>
           <div class="bub act"><span class="act-t">Devin activity</span><b>⚙</b> Devin is working… <span style="background:rgba(79,157,255,.15);color:#4f9dff;border-radius:8px;padding:0 6px;font-size:8.5px">4</span> ▾<span class="tag">2</span></div>
           <div class="bub note2">⟳ DevChat reconnected — Devin is still working.<span class="tag">3</span></div>
@@ -382,11 +432,11 @@
     </div>
     <div class="legend">
       <div class="li"><div class="n">1</div><div class="t"><b>What you send</b> — type it, or just talk. DevChat reads the answers out loud.</div></div>
-      <div class="li"><div class="n">2</div><div class="t"><b>Live progress</b> — while Devin works, you can watch each step as it happens. <i>Adjustable via Settings (⋮).</i></div></div>
+      <div class="li"><div class="n">2</div><div class="t"><b>Live progress</b> — while Devin works, you can watch each step as it happens. <i>(adjustable via Settings)</i></div></div>
       <div class="li"><div class="n">3</div><div class="t"><b>Helpful notes</b> — if the connection hiccups, DevChat fixes itself and tells you.</div></div>
       <div class="li"><div class="n">4</div><div class="t"><b>Devin's answers</b> — it's the same Devin as on this computer, so nothing is ever out of sync.</div></div>
-      <div class="li"><div class="n">5</div><div class="t"><b>What's happening now</b> — how long Devin's been working and whether you're connected. <i>Adjustable via Settings (⋮).</i></div></div>
-      <div class="li"><div class="n">6</div><div class="t"><b>The microphone</b> — tap it, talk, and your words go straight to Devin. <i>Adjustable via Settings (⋮).</i></div></div>
+      <div class="li"><div class="n">5</div><div class="t"><b>What's happening now</b> — how long Devin's been working and whether you're connected. <i>(adjustable via Settings)</i></div></div>
+      <div class="li"><div class="n">6</div><div class="t"><b>The microphone</b> — tap it, talk, and your words go straight to Devin. <i>(adjustable via Settings)</i></div></div>
       <div class="li"><div class="n">7</div><div class="t"><b>Muted</b> — silences the spoken answers. Your chats still update, just quietly.</div></div>
       <div class="li"><div class="n">8</div><div class="t"><b>Stop all</b> — the panic button. Stops Devin's work and the speaking, in every chat at once.</div></div>
       <div class="li"><div class="n">9</div><div class="t"><b>Replay</b> — missed what it said? Reads Devin's last answer out loud again.</div></div>
@@ -398,6 +448,64 @@
       <div class="li"><div class="n">13</div><div class="t"><b>Attach</b> — the 📎 in the bottom-left. Attach photos or files from your phone straight into the chat (screenshots work great).</div></div>
       <div class="li"><div class="n">14</div><div class="t"><b>Send — and stop</b> — tap ↑ to send. While Devin works, it turns into a ■ stop sign — tap it to stop <b>just this chat</b> (everything else keeps running).</div></div>
       <div class="li"><div class="n">15</div><div class="t"><b>Settings + unread replies</b> — the ⋮ button opens Settings (text size, bubble look, done chime, scrollbars, send feedback). The little amber number on it counts <b>unread feedback replies</b> — see a 1? A reply is waiting for you inside.</div></div>
+    </div>
+  </div>
+
+  <h2>And behind ⋮ — the Settings page</h2>
+  <div class="shot">
+    <div class="iphone">
+      <div class="pwr"></div>
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="sics">
+            <span class="bars"><i></i><i></i><i></i><i></i></span>
+            <svg class="wifi" viewBox="0 0 16 12" fill="none">
+              <path d="M8 10.6a1.4 1.4 0 1 0 0 .01zM4.6 8.4a4.9 4.9 0 0 1 6.8 0L10 9.8a2.9 2.9 0 0 0-4 0zM2 5.8a8.6 8.6 0 0 1 12 0l-1.4 1.4a6.6 6.6 0 0 0-9.2 0z" fill="#e7eefc"/>
+            </svg>
+            <span class="batt"></span>
+          </span>
+        </div>
+        <div class="set-mock">
+          <div class="set-title">SETTINGS<span class="set-x">✕</span></div>
+          <div class="set-grid">
+            <div class="stile"><span class="si">a<span style="font-size:17px">A</span></span><span class="sl">Text size</span><span class="tag" style="right:-5px;top:-7px">21</span></div>
+            <div class="stile"><span class="si">↔</span><span class="sl">Width</span><span class="tag" style="right:-5px;top:-7px">22</span></div>
+            <div class="stile"><span class="si">✦</span><span class="sl">Devin activity</span><span class="tag" style="right:-5px;top:-7px">23</span></div>
+            <div class="stile"><span class="si">🎙</span><span class="sl">Re-mic</span><span class="ss">Off</span><span class="tag" style="right:-5px;top:-7px">24</span></div>
+            <div class="stile"><span class="si">🩺</span><span class="sl">Problem</span><span class="tag" style="right:-5px;top:-7px">25</span></div>
+            <div class="stile"><span class="si">≣</span><span class="sl">Scrollbars</span><span class="tag" style="right:-5px;top:-7px">26</span></div>
+            <div class="stile"><span class="si">◔</span><span class="sl">Usage</span><span class="tag" style="right:-5px;top:-7px">27</span></div>
+            <div class="stile on"><span class="si">🔔</span><span class="sl">Finished chime</span><span class="ss">On</span><span class="tag" style="right:-5px;top:-7px">28</span></div>
+            <div class="stile"><span class="si">🎵</span><span class="sl">Chime sound</span><span class="ss">Blip</span><span class="tag" style="right:-5px;top:-7px">29</span></div>
+          </div>
+          <div class="set-fb">✉&nbsp; Send feedback<span class="tag" style="right:-6px;top:-8px">30</span></div>
+          <div class="set-about">
+            <div class="a-logo">Deleron<br>DevChat</div>
+            <div>
+              <div class="a-name">Deleron DevChat</div>
+              <span class="a-sub">Voice bridge for Devin CLI</span>
+              <span class="a-ver">v141</span>
+            </div>
+            <span class="tag" style="right:-6px;top:-8px">31</span>
+          </div>
+        </div>
+        <div class="home-ind"></div>
+      </div>
+    </div>
+    <div class="legend">
+      <div class="li"><div class="n">21</div><div class="t"><b>Text size</b> — make the chat text bigger or smaller with − / +.</div></div>
+      <div class="li"><div class="n">22</div><div class="t"><b>Width</b> — widen the chat column; past 100% the page can scroll sideways.</div></div>
+      <div class="li"><div class="n">23</div><div class="t"><b>Devin activity</b> — the floating progress bubble: show/hide it, border width, transparency, color, and how long "done" stays up.</div></div>
+      <div class="li"><div class="n">24</div><div class="t"><b>Re-mic</b> — when On, the mic reopens by itself after Devin finishes speaking, so you can keep talking hands-free.</div></div>
+      <div class="li"><div class="n">25</div><div class="t"><b>Problem</b> — the doctor. Checks the connection and Devin's health, shows a live log, and offers fixes (Re-check, Log in again).</div></div>
+      <div class="li"><div class="n">26</div><div class="t"><b>Scrollbars</b> — always-on or auto-dim, how fast they fade, how dim, width, and color.</div></div>
+      <div class="li"><div class="n">27</div><div class="t"><b>Usage</b> — Devin's usage/quota info, and picks which numbers show in the corner of the chat screen.</div></div>
+      <div class="li"><div class="n">28</div><div class="t"><b>Finished chime</b> — a sound plays when Devin finishes (shown On — blue tile means it's enabled). Tap to toggle.</div></div>
+      <div class="li"><div class="n">29</div><div class="t"><b>Chime sound</b> — pick which sound the finished chime makes; tap one to hear it, Save keeps it.</div></div>
+      <div class="li"><div class="n">30</div><div class="t"><b>Send feedback</b> — tell us something's broken or confusing. Opens a ticket, and you can view previous tickets and reply in the thread. Replies badge the ⋮ button outside (that's the little number from item 15).</div></div>
+      <div class="li"><div class="n">31</div><div class="t"><b>Version</b> — which DevChat build you're running. Handy when we ask "what version are you on?"</div></div>
     </div>
   </div>
 
