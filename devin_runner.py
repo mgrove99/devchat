@@ -166,7 +166,7 @@ def list_models():
     return out
 
 
-def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeout=TURN_TIMEOUT, control=None):
+def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeout=TURN_TIMEOUT, control=None, on_start=None):
     """One devin -p turn. Returns {ok, text|error}; control can cancel it."""
     args = [find_devin()]
     if session_id:
@@ -193,6 +193,11 @@ def run_turn(prompt, cwd, session_id=None, mode=DEFAULT_MODE, model=None, timeou
 
     if control:
         control.attach(proc)
+    if on_start:
+        try:
+            on_start(proc)
+        except Exception:
+            pass
 
     deadline = time.monotonic() + timeout
     while True:
@@ -294,6 +299,38 @@ def session_activity(session_id):
         # Writers disagree on units (CLI stores epoch seconds; guard for ms).
         age = max(0, int(time.time() - (ts / 1000 if ts > 1e11 else ts)))
     return {"line": title, "age": age}
+
+
+def last_assistant_message(session_id):
+    """Latest assistant reply text recorded for a session in the CLI's
+    session DB — used to recover a reply when the bridge that spawned the
+    turn restarted and the devin process finished orphaned."""
+    if not session_id:
+        return ""
+    try:
+        db = sqlite3.connect(
+            "file:%s?mode=ro" % SESSIONS_DB.replace("\\", "/"),
+            uri=True,
+            timeout=1,
+        )
+        try:
+            rows = db.execute(
+                "select chat_message from message_nodes "
+                "where session_id=? order by rowid desc limit 40",
+                (session_id,),
+            ).fetchall()
+        finally:
+            db.close()
+    except Exception:
+        return ""
+    for (blob,) in rows:
+        try:
+            msg = json.loads(blob)
+        except Exception:
+            continue
+        if msg.get("role") == "assistant" and (msg.get("content") or "").strip():
+            return msg["content"].strip()
+    return ""
 
 
 def latest_activity():

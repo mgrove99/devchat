@@ -1,0 +1,123 @@
+# DevChat installer — run via "Install DevChat.cmd" at the zip root.
+# Flow: Python >=3.10 -> venv+deps -> devin CLI check -> signed-in check ->
+#       tunnel choice -> 2 scheduled tasks -> open the /setup wizard.
+# Lives INSIDE the devchat\ folder, so $PSScriptRoot is the app dir.
+
+$ErrorActionPreference = "Stop"
+$appDir = $PSScriptRoot
+$port   = 8765
+
+function Step($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
+function Warn($t) { Write-Host "  ! $t" -ForegroundColor Yellow }
+function Ok($t)   { Write-Host "  + $t" -ForegroundColor Green }
+
+Step "Python 3.10+"
+$py = $null
+foreach ($cand in @(@("py", "-3"), @("python"))) {
+    $exe = $cand[0]; $arg = $cand[1]
+    try {
+        $v = & $exe $arg -c "import sys;print('%d.%d' % sys.version_info[:2])" 2>$null
+        if ($LASTEXITCODE -eq 0 -and [version]$v -ge [version]"3.10") {
+            $py = if ($arg) { "$exe $arg" } else { $exe }
+            $pyExe = $exe; $pyArg = $arg
+            Ok "Found $exe ($v)"; break
+        }
+    } catch {}
+}
+if (-not $py) {
+    Write-Host "Python 3.10 or newer is required. Install it from https://www.python.org/downloads/ and re-run." -ForegroundColor Red
+    exit 1
+}
+
+Step "Virtual environment + dependencies"
+$venvPy  = Join-Path $appDir ".venv\Scripts\python.exe"
+$venvPyw = Join-Path $appDir ".venv\Scripts\pythonw.exe"
+if (-not (Test-Path $venvPy)) {
+    & $pyExe $pyArg -m venv (Join-Path $appDir ".venv")
+    if ($LASTEXITCODE -ne 0) { Write-Host "venv creation failed." -ForegroundColor Red; exit 1 }
+    Ok "Created .venv"
+} else { Ok ".venv already exists" }
+& $venvPy -m pip install --quiet --upgrade pip
+& $venvPy -m pip install --quiet -r (Join-Path $appDir "requirements.txt")
+if ($LASTEXITCODE -ne 0) { Write-Host "pip install failed." -ForegroundColor Red; exit 1 }
+Ok "Dependencies installed"
+
+Step "Devin CLI"
+$devinExe = (Get-Command devin -ErrorAction SilentlyContinue).Source
+if (-not $devinExe) {
+    $cand = Join-Path $env:LOCALAPPDATA "Programs\Devin\resources\app\extensions\windsurf\devin\bin\devin.exe"
+    if (Test-Path $cand) { $devinExe = $cand }
+}
+if ($devinExe) { Ok "devin CLI: $devinExe" }
+else {
+    Warn "devin CLI not found on PATH or in the default install location."
+    Warn "Install Devin and sign in, or set DEVIN_EXE before starting the bridge."
+}
+
+Step "Devin sign-in"
+$credFile = Join-Path $env:APPDATA "devin\credentials.toml"
+if (Test-Path $credFile) { Ok "credentials.toml present" }
+else {
+    Warn "No devin credentials at $credFile"
+    Warn "Run 'devin' once and sign in before using DevChat on your phone."
+}
+
+Step "Tunnel"
+Write-Host "  How should your phone reach this PC when you're off Wi-Fi?"
+Write-Host "    [1] ngrok             (fixed domain, needs authtoken)"
+Write-Host "    [2] Cloudflare Tunnel (free quick tunnel, needs cloudflared)"
+Write-Host "    [3] Skip              (local network only)"
+$tunnelChoice = Read-Host "  Choice [3]"
+$tunnel = switch ($tunnelChoice) { "1" { "ngrok" } "2" { "cloudflare" } default { "none" } }
+@{ tunnel = $tunnel } | ConvertTo-Json | Set-Content -Path (Join-Path $appDir "setup.json") -Encoding utf8
+Ok "Tunnel: $tunnel"
+
+Step "Scheduled tasks"
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)
+
+function Register-UserTask($name, $exe, $exeArgs, $desc) {
+    $action  = New-ScheduledTaskAction -Execute $exe -Argument $exeArgs -WorkingDirectory $appDir
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+    try {
+        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U
+        Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger `
+            -Principal $principal -Settings $settings -Description $desc -Force -ErrorAction Stop | Out-Null
+    } catch {
+        Warn "S4U needs admin — $name falls back to Interactive logon."
+        Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -User $user `
+            -Settings $settings -Description $desc -Force | Out-Null
+    }
+    Ok "Task '$name' registered (at logon, as $user)"
+}
+
+Register-UserTask "DevChatBridge" $venvPyw "`"$(Join-Path $appDir 'app.py')`"" "DevChat bridge on 127.0.0.1:$port"
+
+if ($tunnel -eq "ngrok") {
+    $ngrok = (Get-Command ngrok -ErrorAction SilentlyContinue).Source
+    if ($ngrok) {
+        Register-UserTask "DevChatTunnel" $ngrok "http $port" "ngrok tunnel to DevChat bridge"
+    } else { Warn "ngrok.exe not on PATH — install it, then register DevChatTunnel manually." }
+} elseif ($tunnel -eq "cloudflare") {
+    $cf = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+    if ($cf) {
+        Register-UserTask "DevChatTunnel" $cf "tunnel --url http://127.0.0.1:$port" "Cloudflare tunnel to DevChat bridge"
+    } else { Warn "cloudflared not on PATH — install it, then register DevChatTunnel manually." }
+}
+
+Step "Start + finish"
+Start-ScheduledTask -TaskName "DevChatBridge" -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 3
+try {
+    $h = Invoke-RestMethod "http://127.0.0.1:$port/api/health" -TimeoutSec 5
+    if ($h.ok) { Ok "Bridge is up on 127.0.0.1:$port" }
+} catch {
+    Warn "Bridge didn't answer yet — open http://127.0.0.1:$port/setup after it starts."
+}
+if ($tunnel -ne "none" -and (Get-ScheduledTask -TaskName "DevChatTunnel" -ErrorAction SilentlyContinue)) {
+    Start-ScheduledTask -TaskName "DevChatTunnel" -ErrorAction SilentlyContinue
+}
+Start-Process "http://127.0.0.1:$port/setup"
+Write-Host "`nDone. The setup wizard opened in your browser — pick your tunnel details," -ForegroundColor Green
+Write-Host "set basic auth, then open the tunnel URL on your phone and install the PWA.`n" -ForegroundColor Green

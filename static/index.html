@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=7" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=91" />
+  <link rel="stylesheet" href="static/style.css?v=123" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -19,7 +19,7 @@
       <button id="modeBtn" class="mode-btn bypass" type="button">BYPASS</button>
       <button id="chatBtn" class="icon-btn" type="button" title="Switch chat">💬1</button>
       <button id="modelBadge" class="model-badge" type="button" title="Model">…</button>
-      <button id="menuBtn" class="icon-btn font-btn" type="button" title="Settings">⋮</button>
+      <button id="menuBtn" class="icon-btn font-btn" type="button" title="Settings">⋮<span id="menuFbBadge" class="menu-fb-badge" hidden>0</span></button>
     </header>
 
     <button id="wsBtn" class="ws-path" type="button" title="Workspace — tap to change">Workspace…</button>
@@ -44,6 +44,14 @@
   </div>
 
   <div id="statusBar" class="status-bar" hidden></div>
+
+  <div id="updBanner" class="upd-banner" hidden>
+    <span id="updText" class="upd-text"></span>
+    <a id="updLink" class="upd-link" href="#" target="_blank" rel="noopener">Update</a>
+    <button id="updDismiss" class="upd-x" type="button" title="Dismiss">✕</button>
+  </div>
+
+  <div id="fbToast" class="fb-toast" hidden></div>
 
   <input id="attachInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
 
@@ -146,6 +154,11 @@
           <span class="set-state" id="chimeSoundVal">…</span>
         </button>
       </div>
+      <button id="fbBar" class="fb-bar" type="button" hidden>
+        <span class="fb-bar-ico" aria-hidden="true">✉</span>
+        <span class="fb-bar-lab" id="fbLab">Send feedback</span>
+        <span id="fbDot" class="fb-dot" hidden></span>
+      </button>
       <div class="about-box">
         <img class="about-logo" src="static/devchat-wordmark.png?v=2" alt="DevChat logo" />
         <div class="about-txt">
@@ -204,12 +217,20 @@
         <button id="actAlphaUp" class="mini-btn font-step" type="button">+</button>
       </div>
       <div class="menu-item">
+        <span class="menu-ico">⏱</span>
+        <span class="menu-lab">Done timer</span>
+        <button id="actHoldDown" class="mini-btn font-step" type="button">−</button>
+        <span id="actHoldVal" class="menu-val">5s</span>
+        <button id="actHoldUp" class="mini-btn font-step" type="button">+</button>
+      </div>
+      <button id="actColorBtn" class="menu-item color-row" type="button" aria-expanded="false">
         <span class="menu-ico">🎨</span>
         <span class="menu-lab">Border color</span>
         <span id="actColorPrev" class="color-prev" aria-hidden="true"></span>
         <span id="actColorHex" class="color-hex">#a0cdff</span>
-      </div>
-      <div class="color-picker">
+        <span class="color-chev" aria-hidden="true">▾</span>
+      </button>
+      <div id="actColorPicker" class="color-picker" hidden>
         <div id="actSV" class="color-sv" aria-label="Pick activity border color — drag on the chart"><div id="actSVCur" class="color-cur"></div></div>
         <div id="actHue" class="color-hue" aria-label="Pick activity border hue — drag the rainbow"><div id="actHueCur" class="color-cur-h"></div></div>
       </div>
@@ -260,13 +281,14 @@
         <span id="sbWidthVal" class="menu-val">10px</span>
         <button id="sbWidthUp" class="mini-btn font-step" type="button">+</button>
       </div>
-      <div class="menu-item">
+      <button id="sbColorBtn" class="menu-item color-row" type="button" aria-expanded="false">
         <span class="menu-ico">🎨</span>
         <span class="menu-lab">Color</span>
         <span id="sbColorPrev" class="color-prev" aria-hidden="true"></span>
         <span id="sbColorHex" class="color-hex">#a78bfa</span>
-      </div>
-      <div class="color-picker">
+        <span class="color-chev" aria-hidden="true">▾</span>
+      </button>
+      <div id="sbColorPicker" class="color-picker" hidden>
         <div id="sbSV" class="color-sv" aria-label="Pick scrollbar color — drag on the chart"><div id="sbSVCur" class="color-cur"></div></div>
         <div id="sbHue" class="color-hue" aria-label="Pick scrollbar hue — drag the rainbow"><div id="sbHueCur" class="color-cur-h"></div></div>
       </div>
@@ -296,6 +318,45 @@
     </div>
   </div>
 
+  <div id="fbSheet" class="sheet-veil" hidden>
+    <div class="sheet font-sheet fb-pop" role="dialog" aria-label="Send feedback">
+      <div id="fbListView">
+        <div class="sheet-title">Feedback<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
+        <label class="fb-check"><input id="fbHistory" type="checkbox" /><span>View previous tickets</span></label>
+        <div id="fbTicketWrap" hidden>
+          <div class="fb-hint">Open a ticket to view that thread</div>
+          <div id="fbTicketList"></div>
+        </div>
+        <input id="fbSubject" class="fb-in" type="text" placeholder="Subject (short topic)" maxlength="120" autocomplete="off" />
+        <textarea id="fbMsg" class="fb-in fb-msg" placeholder="Type your message…" maxlength="1000"></textarea>
+        <div class="fb-count" id="fbMsgCount">0 / 1000</div>
+        <label class="fb-check"><input id="fbReply" type="checkbox" /><span>I'd like a reply</span></label>
+        <div id="fbStatus" class="fb-status" hidden></div>
+        <button id="fbSend" class="fb-send-btn" type="button">Send Message</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thread window — a second sheet stacked over the feedback sheet,
+       the same two-window layout TrayOps uses (ticket list stays open
+       underneath; closing the thread returns to it). -->
+  <div id="fbThreadSheet" class="sheet-veil fb-thread-sheet" hidden>
+    <div class="sheet font-sheet fb-pop" role="dialog" aria-label="Ticket thread">
+      <div class="sheet-title">
+        <span id="fbThreadTitle" class="fb-thread-title"></span>
+        <button class="mini-btn sheet-x" type="button" title="Close">✕</button>
+      </div>
+      <div id="fbThreadMeta" class="fb-thread-meta"></div>
+      <div id="fbThreadMsgs" class="fb-thread-msgs"></div>
+      <div id="fbTicketActions" class="fb-ticket-actions"></div>
+      <textarea id="fbThreadMsg" class="fb-in" placeholder="Reply to this ticket…" maxlength="1000"></textarea>
+      <div class="fb-count" id="fbThreadMsgCount">0 / 1000</div>
+      <label class="fb-check"><input id="fbThreadReply" type="checkbox" /><span>I'd like a reply</span></label>
+      <div id="fbThreadStatus" class="fb-status" hidden></div>
+      <button id="fbThreadSend" class="fb-send-btn" type="button">Send Reply</button>
+    </div>
+  </div>
+
   <div id="pickSheet" class="sheet-veil" hidden>
     <div class="sheet" role="dialog" aria-label="Choose">
       <div class="sheet-title"><span id="pickTitle"></span><button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
@@ -305,7 +366,7 @@
   </div>
 
   <script src="static/color-chart.js?v=1"></script>
-  <script src="static/app.js?v=104"></script>
+  <script src="static/app.js?v=124"></script>
   <script src="static/pull-refresh.js?v=19"></script>
 </body>
 </html>

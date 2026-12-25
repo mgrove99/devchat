@@ -25,6 +25,9 @@ DEFAULTS = {
     "active_chat": "c1",
     "chat_counter": 0,
     "counter": 0,
+    "install_id": None,      # minted on first feedback use (devportal_feedback)
+    "feedback_name": "",     # optional sender name — saved after first use
+    "active_jobs": {},       # live job snapshot — survives bridge restarts
 }
 MAX_TRANSCRIPT = 300
 

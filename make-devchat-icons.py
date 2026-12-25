@@ -5,11 +5,12 @@ Sources (in logo_concepts/):
   deleron logo correct spelling.png      -> static/devchat-wordmark.png (transparent)
 
 Outputs:
-  static/icon-512.png / icon-192.png             (regular, ~86% mark width)
-  static/icon-maskable-512.png                   (~70% safe zone)
+  static/icon-512.png / icon-192.png             (regular, ~80% solid width)
+  static/icon-maskable-512.png                   (~78% solid width, safe zone)
   static/devchat-wordmark.png                    (trimmed transparent wordmark)
-  devin_widget.png                               (600x600 transparent, mark only —
-                                                  phone widget image)
+  devin_widget.png                               (600x600 transparent — emblem
+                                                  solid body ~85% height,
+                                                  centered; phone widget image)
 
 Safe to re-run. Requires Pillow.
 """
@@ -29,10 +30,14 @@ def trimmed(path):
 
 def icon(mark, size, fill_frac):
     tile = Image.new("RGBA", (size, size), BG + (255,))
-    mw = int(size * fill_frac)
-    mh = int(mark.height * mw / mark.width)
-    m = mark.resize((mw, mh), Image.LANCZOS)
-    tile.alpha_composite(m, ((size - mw) // 2, (size - mh) // 2))
+    l, t, r, b = mark.getchannel("A").point(
+        lambda v: 255 if v > 64 else 0).getbbox()
+    s = size * fill_frac / (r - l)
+    m = mark.resize((round(mark.width * s), round(mark.height * s)),
+                    Image.LANCZOS)
+    x = round((size - (r - l) * s) / 2 - l * s)
+    y = round((size - (b - t) * s) / 2 - t * s)
+    tile.alpha_composite(m, (x, y))
     return tile
 
 
@@ -41,15 +46,19 @@ def main():
     word = trimmed(os.path.join(SRC, "deleron logo correct spelling.png"))
 
     for size in (512, 192):
-        icon(mark, size, 0.86).save(os.path.join(STATIC, f"icon-{size}.png"))
-    icon(mark, 512, 0.70).save(os.path.join(STATIC, "icon-maskable-512.png"))
+        icon(mark, size, 0.80).save(os.path.join(STATIC, f"icon-{size}.png"))
+    icon(mark, 512, 0.78).save(os.path.join(STATIC, "icon-maskable-512.png"))
     word.save(os.path.join(STATIC, "devchat-wordmark.png"))
 
-    widget = Image.new("RGBA", (600, 600), (0, 0, 0, 0))
-    mw = int(600 * 0.92)
-    mh = int(mark.height * mw / mark.width)
-    widget.alpha_composite(mark.resize((mw, mh), Image.LANCZOS),
-                           ((600 - mw) // 2, (600 - mh) // 2))
+    W = 600
+    l, t, r, b = mark.getchannel("A").point(
+        lambda v: 255 if v > 64 else 0).getbbox()
+    s = W * 0.85 / (b - t)
+    m = mark.resize((round(mark.width * s), round(mark.height * s)),
+                    Image.LANCZOS)
+    widget = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    widget.paste(m, (round((W - (r - l) * s) / 2 - l * s),
+                     round(W * 0.55 - (b - t) * s / 2 - t * s)), m)
     widget.save(os.path.join(ROOT, "devin_widget.png"))
     print("wrote static/icon-512.png, icon-192.png, icon-maskable-512.png,"
           " devchat-wordmark.png, devin_widget.png")

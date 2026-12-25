@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DevChat — Start Here</title>
+  <style>
+    body {
+      margin: 0; padding: 40px 16px; background: #0b0f17; color: #dbe6f5;
+      font: 16px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex; justify-content: center;
+    }
+    main { max-width: 560px; }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    .sub { color: #8fa3c0; margin-bottom: 26px; }
+    .step {
+      background: #131a26; border: 1px solid #25314a; border-radius: 12px;
+      padding: 14px 18px; margin-bottom: 12px;
+    }
+    .step b { color: #4f9dff; }
+    code { background: #182130; border-radius: 5px; padding: 1px 7px; font-size: 13px; }
+    .note { color: #8fa3c0; font-size: 13px; margin-top: 22px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Deleron DevChat</h1>
+  <div class="sub">Talk to Devin from your phone — voice in, spoken answers out.</div>
+
+  <div class="step"><b>1.</b> Extract this zip somewhere permanent — the app runs from where you put it (e.g. <code>Documents\DevChat</code>).</div>
+  <div class="step"><b>2.</b> Double-click <code>Install DevChat.cmd</code>. It checks Python, builds a venv, verifies the Devin CLI sign-in, asks which tunnel you want, and registers the startup tasks.</div>
+  <div class="step"><b>3.</b> The setup wizard opens in your browser (<code>127.0.0.1:8765/setup</code>) — paste your ngrok token if you picked ngrok, and set basic-auth if the tunnel is public.</div>
+  <div class="step"><b>4.</b> On your phone, open the tunnel URL, install the PWA, pick a workspace — done.</div>
+
+  <div class="note">
+    Requirements: Windows 10/11, Python 3.10+, the Devin CLI signed in.<br>
+    The bridge starts automatically at logon. To remove it later:
+    <code>Unregister-ScheduledTask -TaskName DevChatBridge,DevChatTunnel</code>
+  </div>
+</main>
+</body>
+</html>

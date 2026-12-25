@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "104";
+const APP_VERSION = "129";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -56,6 +56,22 @@ const actBorderDown = $("actBorderDown"), actBorderVal = $("actBorderVal"), actB
 const actAlphaDown = $("actAlphaDown"), actAlphaVal = $("actAlphaVal"), actAlphaUp = $("actAlphaUp");
 const actSV = $("actSV"), actSVCur = $("actSVCur"), actHue = $("actHue"), actHueCur = $("actHueCur");
 const actColorPrev = $("actColorPrev"), actColorHex = $("actColorHex");
+const actColorBtn = $("actColorBtn"), actColorPicker = $("actColorPicker");
+const actHoldDown = $("actHoldDown"), actHoldVal = $("actHoldVal"), actHoldUp = $("actHoldUp");
+const fbBar = $("fbBar"), fbDot = $("fbDot"), fbSheet = $("fbSheet");
+const fbSubject = $("fbSubject"), fbMsg = $("fbMsg"), fbReply = $("fbReply");
+const fbSend = $("fbSend"), fbStatus = $("fbStatus");
+const fbListView = $("fbListView"), fbThreadSheet = $("fbThreadSheet");
+const fbThreadReply = $("fbThreadReply");
+const fbTicketWrap = $("fbTicketWrap"), fbTicketList = $("fbTicketList");
+const fbLab = $("fbLab"), fbHistory = $("fbHistory"), fbToast = $("fbToast");
+const fbMsgCount = $("fbMsgCount"), fbThreadMsgCount = $("fbThreadMsgCount");
+const fbThreadTitle = $("fbThreadTitle"), fbThreadMeta = $("fbThreadMeta");
+const fbThreadMsgs = $("fbThreadMsgs"), fbTicketActions = $("fbTicketActions");
+const fbThreadMsg = $("fbThreadMsg"), fbThreadStatus = $("fbThreadStatus"), fbThreadSend = $("fbThreadSend");
+const updBanner = $("updBanner"), updText = $("updText");
+const updLink = $("updLink"), updDismiss = $("updDismiss");
+const sbColorBtn = $("sbColorBtn"), sbColorPicker = $("sbColorPicker");
 
 let seenIds = new Set();
 let lastSpoken = "";
@@ -89,10 +105,13 @@ let actEntries = [];
 let actTotal = 0;
 let actExpanded = false;
 let actFinished = false;
-/* The "✓ Done" summary is a receipt, not a resident: it holds ~5s then
-   fades so the chat owns the screen again. The next turn cancels the
-   fade and brings the bubble back into view. */
-const ACT_DONE_HOLD_MS = 5000;
+/* The "✓ Done" summary is a receipt, not a resident: it holds actHoldSec
+   (Settings → Devin activity → Done timer, half-second steps) then fades
+   so the chat owns the screen again. The next turn cancels the fade and
+   brings the bubble back into view. */
+let actHoldSec = parseFloat(localStorage.getItem("dvb_acthold"));
+if (!Number.isFinite(actHoldSec)) actHoldSec = 5;
+actHoldSec = Math.min(30, Math.max(0.5, Math.round(actHoldSec * 2) / 2));
 let actFadeTimer = null;
 /* Floating position: null = dock-pinned default (placeRails owns the
    bottom edge). Once the head is dragged, {x,y} viewport px persists
@@ -550,7 +569,7 @@ function md(src) {
     return `\n<table>${tds}</table>\n`;
   });
   h = h.replace(/\n{2,}/g, "<br><br>").replace(/\n/g, "<br>");
-  h = h.replace(/(\d+)/g, (_, i) => `<pre><code>${esc(blocks[+i])}</code></pre>`);
+  h = h.replace(/(\d+)/g, (_, i) => `<div class="codeblock"><button class="codecopy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1.5 1.5 0 0 0-1.5-1.5H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg></button><pre><code>${esc(blocks[+i])}</code></pre></div>`);
   return h;
 }
 
@@ -668,7 +687,7 @@ function actScheduleFade() {
   actFadeTimer = setTimeout(() => {
     actFadeTimer = null;
     actBubble.classList.add("faded");
-  }, ACT_DONE_HOLD_MS);
+  }, actHoldSec * 1000);
 }
 
 /* ---------- drag-to-move ----------
@@ -803,6 +822,24 @@ async function pollState() {
   try {
     const url = "api/state" + (reqChat ? "?chat=" + encodeURIComponent(reqChat) : "");
     const s = await checkWall(await fetch(url, { redirect: "manual" })).json();
+    /* Stale-shell self-heal: the server reports the UI build on disk.
+       If a cache (Cloudflare edge, browser, SW) gave us an older build,
+       jump to a ?v= URL — a new cache key everywhere — which forces the
+       real files. Guard flag stops a reload loop if even that URL is
+       somehow stale. */
+    if (s.ui_version && s.ui_version !== APP_VERSION) {
+      /* Timestamped guard: a stale cache can make the reload land on the
+         SAME old build (e.g. index.html still pinning an old ?v=), so a
+         permanent flag would wedge the session on the stale version.
+         Retry once a minute — caches flush eventually. */
+      const flag = "dvb_upd_" + s.ui_version;
+      const last = +sessionStorage.getItem(flag) || 0;
+      if (Date.now() - last > 60000) {
+        sessionStorage.setItem(flag, String(Date.now()));
+        location.replace(location.pathname + "?v=" + encodeURIComponent(s.ui_version));
+        return;
+      }
+    }
     pollWall = false;
     pollErrStatus = 0;
     if (bridgeDown) {
@@ -851,6 +888,7 @@ async function pollState() {
       paintMicUI();
     }
     updateActivityFeed((s.pending || []).filter((p) => !p.chat || p.chat === chatId));
+    if (typeof s.feedback_unread === "number") fbApplyUnread(s.feedback_unread);
     /* Done-chime: this chat went from having pending work to none —
        Devin finished (or errored). Tracked per-chat so switching chats
        can't fake a completion, and a manual stop suppresses it. */
@@ -1482,6 +1520,38 @@ function xlog(line) {
   } catch (_) {}
 }
 
+/* Boot-time integrity check: hash every asset as delivered and compare to
+   the server's manifest, and verify the ?v= pins in the loaded DOM match
+   the build. Either failure mode (stale index.html handing out old pins,
+   or a cache serving old bytes) gets named here instead of shipping a
+   silently old UI. Result lands in bridge.log via client-log — diagnostic
+   for the bridge operator, not UI text. */
+async function verifyAssets() {
+  try {
+    const man = await (await fetch("api/ui_manifest")).json();
+    const bad = [];
+    document.querySelectorAll('link[href*="?v="], script[src*="?v="]').forEach((el) => {
+      const m = (el.href || el.src).match(/static\/([^?"']+)\?v=(\d+)/);
+      if (m && man.version && m[2] !== man.version) bad.push(m[1] + " pinned v" + m[2]);
+    });
+    for (const name of Object.keys(man.files)) {
+      /* index.html/sw.js bodies are re-stamped per request; their
+         delivered pins were already covered by the DOM check above. */
+      if (name === "index.html" || name === "sw.js") continue;
+      const buf = await (await fetch("static/" + name)).arrayBuffer();
+      const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))]
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      if (hex !== man.files[name].sha256) bad.push(name + " hash mismatch");
+    }
+    xlog(bad.length
+      ? "asset-check STALE: " + bad.join(", ")
+      : "asset-check ok v" + man.version);
+  } catch (e) {
+    xlog("asset-check failed: " + e);
+  }
+}
+
 function speechErrorText(err) {
   switch (err) {
     case "not-allowed":
@@ -1872,6 +1942,29 @@ chat.addEventListener("scroll", sbActivity, { passive: true });
    brightens the thumbs directly instead of relying on scroll alone. */
 ["touchmove", "pointermove", "wheel"].forEach((ev) =>
   document.addEventListener(ev, sbActivity, { passive: true, capture: true }));
+/* Code-block copy — one delegated handler; the button copies the sibling
+   <code> text, which the browser has already un-escaped back to raw text. */
+chat.addEventListener("click", (e) => {
+  const btn = e.target.closest(".codecopy");
+  if (!btn) return;
+  const code = btn.parentElement.querySelector("code");
+  if (!code) return;
+  const done = () => {
+    btn.classList.add("copied");
+    setTimeout(() => btn.classList.remove("copied"), 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code.textContent).then(done).catch(() => {});
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = code.textContent;
+    ta.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { if (document.execCommand("copy")) done(); } catch (_) {}
+    ta.remove();
+  }
+});
 chat.addEventListener("load", updateChatRail, true); // late images in replies
 new ResizeObserver(updateChatRail).observe(chat);    // viewport/keyboard/dock resize
 new MutationObserver(updateChatRail).observe(chat, { childList: true }); // msgs append/clear
@@ -2126,24 +2219,60 @@ function applyActStyle() {
   root.setProperty("--act-color", actColor);
   /* Full rgba() strings in vars — some WebViews drop var()-inside-rgba(). */
   const c = rgb.r + ", " + rgb.g + ", " + rgb.b;
-  root.setProperty("--act-rim", "rgba(" + c + ", .85)");
-  root.setProperty("--act-ring", "rgba(" + c + ", .45)");
-  root.setProperty("--act-glow", "rgba(" + c + ", .3)");
-  root.setProperty("--act-grip", "rgba(" + c + ", .9)");
-  root.setProperty("--act-pill", "rgba(" + c + ", .15)");
+  /* Border family follows the Transparency stepper — a see-through card
+     with a full-strength rim still reads as solid. fade() scales each
+     chrome alpha by the same solidity factor as the fill. */
+  const solid = (100 - actAlpha) / 100;
+  const fade = (a) => (a * solid).toFixed(2);
+  root.setProperty("--act-rim", "rgba(" + c + ", " + fade(0.85) + ")");
+  root.setProperty("--act-ring", "rgba(" + c + ", " + fade(0.45) + ")");
+  root.setProperty("--act-glow", "rgba(" + c + ", " + fade(0.3) + ")");
+  root.setProperty("--act-grip", "rgba(" + c + ", " + fade(0.9) + ")");
+  root.setProperty("--act-pill", "rgba(" + c + ", " + fade(0.15) + ")");
   root.setProperty("--act-borderw", actBorderWidth + "px");
   /* Whole rgba() in the var — var() *inside* rgba() is dropped as an
      invalid declaration on some WebViews, which silently killed the
      Transparency stepper while border width (plain var) still worked. */
-  root.setProperty("--act-fill", "rgba(19, 26, 38, " + ((100 - actAlpha) / 100) + ")");
+  const actFill = "rgba(19, 26, 38, " + solid + ")";
   /* Frost scales with solidity — at high see-through the blur drops too,
      so 90% is real glass instead of a milky card. */
-  root.setProperty("--act-blur", (2 + 8 * ((100 - actAlpha) / 100)).toFixed(1) + "px");
+  const actBlur = (2 + 8 * solid).toFixed(1) + "px";
+  root.setProperty("--act-fill", actFill);
+  root.setProperty("--act-blur", actBlur);
+  /* Inline too — some WebViews drop var()-fed backgrounds; a direct
+     style can never miss. Covers the live card and the preview clone.
+     The drop shadow fades with the card or it stays a floating dark
+     rectangle around a clear pane. */
+  const actFrost = "blur(" + actBlur + ") saturate(1.2)";
+  const actShadow = "0 8px 24px rgba(0, 0, 0, " + fade(0.5) + "), 0 0 18px rgba(" + c + ", " + fade(0.3) + ")";
+  const actRim = "rgba(" + c + ", " + fade(0.85) + ")";
+  const actRing = "rgba(" + c + ", " + fade(0.45) + ")";
+  actBubble.style.background = actFill;
+  actBubble.style.backdropFilter = actFrost;
+  actBubble.style.webkitBackdropFilter = actFrost;
+  actBubble.style.boxShadow = actShadow;
+  actBubble.style.borderColor = actRim;
+  actBubble.style.outlineColor = actRing;
+  if (actPreviewEl) {
+    actPreviewEl.style.background = actFill;
+    actPreviewEl.style.backdropFilter = actFrost;
+    actPreviewEl.style.webkitBackdropFilter = actFrost;
+    actPreviewEl.style.boxShadow = actShadow;
+    actPreviewEl.style.borderColor = actRim;
+    actPreviewEl.style.outlineColor = actRing;
+  }
   actColorPrev.style.background = actColor;
   actColorHex.textContent = actColor;
   actBorderVal.textContent = actBorderWidth + "px";
   actAlphaVal.textContent = actAlpha + "%";
   if (actPicker) actPicker.paint();
+  /* DIAG: report what the card actually computes to — settles whether the
+     WebView applies the inline fill or drops it. */
+  const diagEl = actPreviewEl || actBubble;
+  xlog("act a=" + actAlpha + " fill=" + actFill + " rim=" + actRim +
+       " el=" + (actPreviewEl ? "clone" : "live") +
+       " inline=" + (diagEl.style.background || "none") +
+       " computed=" + getComputedStyle(diagEl).backgroundColor);
 }
 function paintActBubble() {
   actVisibleBtn.textContent = actBubbleOn ? "On" : "Off";
@@ -2181,6 +2310,29 @@ actAlphaUp.onclick = () => {
   saveActLook();
   applyActStyle();
 };
+/* Done timer — how long the ✓ Done receipt stays before fading, in
+   half-second steps (0.5–30s). */
+function paintActHold() {
+  actHoldVal.textContent = (actHoldSec % 1 ? actHoldSec.toFixed(1) : actHoldSec) + "s";
+}
+function actSetHold(v) {
+  actHoldSec = Math.min(30, Math.max(0.5, Math.round(v * 2) / 2));
+  localStorage.setItem("dvb_acthold", String(actHoldSec));
+  paintActHold();
+}
+actHoldDown.onclick = () => actSetHold(actHoldSec - 0.5);
+actHoldUp.onclick = () => actSetHold(actHoldSec + 0.5);
+paintActHold();
+/* The color chart hides behind its row button — the open chart used to
+   cover the Done button at the bottom of the sheet. Same pattern on the
+   Scrollbars sheet. */
+function colorRowToggle(btn, picker) {
+  const open = picker.hidden;
+  picker.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  btn.classList.toggle("open", open);
+}
+actColorBtn.onclick = () => colorRowToggle(actColorBtn, actColorPicker);
 actPicker = CC.attach({
   sv: actSV, svCursor: actSVCur, hue: actHue, hueCursor: actHueCur,
   color: actColor,
@@ -2198,9 +2350,17 @@ actPicker = CC.attach({
    through — otherwise a transparent dark card over a 60%-black veil
    still reads as solid. */
 let actPreviewEl = null;
+let actPreviewBg = null;
 function actPeekOn() {
   actSheet.classList.add("lite");
   if (actPreviewEl) return;
+  /* Striped patch behind the preview clone — the card fill (#131a26)
+     nearly matches the page bg (#0b0f17), so over empty chat even a
+     fully transparent card looks unchanged. Stripes bleeding through
+     make the Transparency stepper visibly alive. */
+  actPreviewBg = document.createElement("div");
+  actPreviewBg.className = "act-preview-underlay";
+  actSheet.appendChild(actPreviewBg);
   actPreviewEl = actBubble.cloneNode(true);
   actPreviewEl.id = "actPreviewCard";
   actPreviewEl.className = "act-bubble act-preview-card";
@@ -2213,10 +2373,14 @@ function actPeekOn() {
   const list = actPreviewEl.querySelector(".act-bubble-list");
   if (list) list.innerHTML = "";
   actSheet.appendChild(actPreviewEl);
+  /* The clone opens with no inline style — repaint so its fill/blur
+     are set directly, not just through the vars. */
+  applyActStyle();
 }
 function actPeekOff() {
   actSheet.classList.remove("lite");
   if (actPreviewEl) { actPreviewEl.remove(); actPreviewEl = null; }
+  if (actPreviewBg) { actPreviewBg.remove(); actPreviewBg = null; }
 }
 function actCloseSheet() { actSheet.hidden = true; actPeekOff(); }
 actBtn.onclick = () => { menuSheet.hidden = true; paintActBubble(); actSheet.hidden = false; actPeekOn(); };
@@ -2351,6 +2515,7 @@ document.addEventListener("keydown", (e) => {
     probSheet.hidden = true; probAutoOpened = false;
     sbSheet.hidden = true; usageSheet.hidden = true;
     chimeSheet.hidden = true; actCloseSheet();
+    fbSheet.hidden = true;
     closeComposer();
   }
 });
@@ -2406,6 +2571,7 @@ fontBtn.onclick = () => { sizeSheet.hidden = false; };
 widthBtn.onclick = () => { widthSheet.hidden = false; };
 sizeSheet.onclick = (e) => { if (e.target === sizeSheet) sizeSheet.hidden = true; };
 widthSheet.onclick = (e) => { if (e.target === widthSheet) widthSheet.hidden = true; };
+sbColorBtn.onclick = () => colorRowToggle(sbColorBtn, sbColorPicker);
 sbBtn.onclick = () => { menuSheet.hidden = true; paintSbSheet(); sbSheet.hidden = false; };
 sbDone.onclick = () => { sbSheet.hidden = true; };
 sbSheet.onclick = (e) => { if (e.target === sbSheet) sbSheet.hidden = true; };
@@ -2919,9 +3085,318 @@ setInterval(() => {
 loadUsage();
 paintUsagePick();
 
+/* ---------- feedback → DevPortal ---------- */
+/* The bar only exists when the bridge has an app secret; meta also
+   carries the saved sender name (prefill) and the unread-reply count
+   that dots the bar. */
+let fbMeta = null;
+async function loadFeedbackMeta() {
+  try {
+    fbMeta = await (await fetch("api/feedback/meta")).json();
+  } catch (_) {
+    fbMeta = null;
+  }
+  const on = !!(fbMeta && fbMeta.configured);
+  fbBar.hidden = !on;
+  fbApplyUnread(on ? (fbMeta.unread || 0) : 0, { toast: false });
+}
+
+/* TrayOps-style awareness: the unread count rides the regular state poll,
+   the bar label goes amber with "(N)", and a toast pops when a NEW reply
+   lands so you find out without opening the menu. */
+let fbLastUnread = 0;
+let fbToastTimer = null;
+function fbApplyUnread(n, { toast = true } = {}) {
+  n = Math.max(0, n | 0);
+  fbLab.textContent = n > 0 ? "Feedback (" + n + ")" : "Send feedback";
+  fbLab.classList.toggle("unread", n > 0);
+  fbDot.hidden = !(n > 0);
+  /* Amber count pinned on the ⋮ button — the always-visible signal that a
+     reply is waiting, same spot TrayOps badges its Help menu. */
+  const mb = $("menuFbBadge");
+  mb.hidden = !(n > 0);
+  mb.textContent = n > 9 ? "9+" : String(n);
+  if (toast && n > fbLastUnread) {
+    const added = n - fbLastUnread;
+    fbToast.textContent = added === 1
+      ? "New reply waiting — tap Feedback"
+      : added + " new replies — tap Feedback";
+    fbToast.hidden = false;
+    clearTimeout(fbToastTimer);
+    fbToastTimer = setTimeout(() => { fbToast.hidden = true; }, 4000);
+  }
+  fbLastUnread = n;
+}
+function fbNote(text, cls) {
+  fbStatus.textContent = text;
+  fbStatus.className = "fb-status" + (cls ? " " + cls : "");
+  fbStatus.hidden = !text;
+}
+fbBar.onclick = async () => {
+  menuSheet.hidden = true;
+  await loadFeedbackMeta();
+  fbNote("");
+  // Replies waiting → open straight to the ticket list, like TrayOps.
+  if (fbLastUnread > 0) fbHistory.checked = true;
+  fbSheet.hidden = false;
+  loadFeedbackThreads();
+};
+
+fbHistory.onchange = () => {
+  fbTicketWrap.hidden = !fbHistory.checked;
+  if (fbHistory.checked) loadFeedbackThreads();
+};
+
+/* Ticket list + chat-style thread view — same flow as TrayOps: the list
+   sits under the compose form, tapping a ticket swaps to a bubble view
+   with reply box and close/reopen actions. */
+let fbThreadsCache = [];
+let fbActiveThreadId = null;
+
+function fbStatusLabel(status) { return (status || "open") === "closed" ? "Closed" : "Open"; }
+
+async function fetchFeedbackThreads() {
+  try {
+    const data = await (await fetch("api/feedback/threads")).json();
+    fbThreadsCache = (data && data.threads) || [];
+  } catch (_) {
+    fbThreadsCache = []; // portal unreachable — compose still works
+  }
+}
+
+function renderFeedbackTicketList() {
+  fbTicketList.innerHTML = "";
+  fbTicketWrap.hidden = !(fbHistory.checked && fbThreadsCache.length);
+  for (const t of fbThreadsCache) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "fb-ticket";
+    const sub = document.createElement("div");
+    sub.className = "fb-ticket-sub";
+    sub.textContent = (t.subject || "").trim() || t.id;
+    const unread = t.unreadAdminReplies || 0;
+    if (unread > 0) {
+      const tag = document.createElement("span");
+      tag.className = "fb-unread-tag";
+      tag.textContent = "(" + unread + ")";
+      sub.appendChild(tag);
+    }
+    const meta = document.createElement("div");
+    meta.className = "fb-ticket-meta";
+    meta.textContent = t.id + " · " + fbStatusLabel(t.status);
+    btn.appendChild(sub);
+    btn.appendChild(meta);
+    btn.onclick = () => openFeedbackThread(t.id);
+    fbTicketList.appendChild(btn);
+  }
+}
+
+async function loadFeedbackThreads() {
+  await fetchFeedbackThreads();
+  renderFeedbackTicketList();
+}
+
+function fbFindThread(id) {
+  return fbThreadsCache.find((t) => t.id === id) || null;
+}
+
+function openFeedbackThread(id) {
+  const t = fbFindThread(id);
+  if (!t) return;
+  fbActiveThreadId = id;
+  // TrayOps layout: the thread is a SECOND window — the feedback sheet
+  // with its ticket list stays open underneath.
+  fbThreadSheet.hidden = false;
+  renderFeedbackThread();
+  /* No .focus() here — focusing on open pops the keyboard over the thread.
+     The field focuses itself when the user actually taps it. */
+  if (t.unreadAdminReplies > 0) {
+    t.unreadAdminReplies = 0;
+    fetch("api/feedback/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ threadId: id }),
+    }).then(loadFeedbackMeta).catch(() => {});
+  }
+}
+
+function renderFeedbackThread() {
+  const t = fbFindThread(fbActiveThreadId);
+  if (!t) { closeFeedbackThread(); return; }
+  const closed = (t.status || "open") === "closed";
+  fbThreadTitle.textContent = (t.subject || "").trim() || t.id;
+  fbThreadMeta.innerHTML = esc(t.id) + ' · <span class="' + (closed ? "closed" : "open") + '">' +
+    fbStatusLabel(t.status) + "</span>";
+
+  fbThreadMsgs.innerHTML = "";
+  for (const m of t.messages || []) {
+    const mine = m.role === "user";
+    const bub = document.createElement("div");
+    bub.className = "fb-bub" + (mine ? "" : " admin");
+    const meta = document.createElement("div");
+    meta.className = "fb-bub-meta";
+    meta.textContent = (mine ? "You" : "Support") +
+      (m.at ? " · " + String(m.at).replace("T", " ").slice(0, 19) : "");
+    const body = document.createElement("div");
+    body.textContent = m.text || "";
+    bub.appendChild(meta);
+    bub.appendChild(body);
+    fbThreadMsgs.appendChild(bub);
+  }
+  fbThreadMsgs.scrollTop = fbThreadMsgs.scrollHeight;
+
+  fbTicketActions.innerHTML = "";
+  const act = document.createElement("button");
+  act.type = "button";
+  act.className = closed ? "fb-act-reopen" : "fb-act-close";
+  act.textContent = closed ? "Reopen" : "Close ticket";
+  act.onclick = () => fbSetStatus(closed ? "api/feedback/reopen" : "api/feedback/close");
+  fbTicketActions.appendChild(act);
+
+  fbThreadSend.textContent = closed ? "Reopen & Reply" : "Send Reply";
+}
+
+async function fbSetStatus(url) {
+  if (!fbActiveThreadId) return;
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ threadId: fbActiveThreadId }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) {
+      await fetchFeedbackThreads();
+      renderFeedbackThread();
+      renderFeedbackTicketList();
+    }
+  } catch (_) {}
+}
+
+function closeFeedbackThread() {
+  fbActiveThreadId = null;
+  fbThreadSheet.hidden = true;
+  fbThreadMsg.value = "";
+  fbThreadMsgCount.textContent = "0 / 1000";
+  fbThreadReply.checked = false;
+  fbThreadStatus.hidden = true;
+  renderFeedbackTicketList();
+}
+
+fbThreadSend.onclick = async () => {
+  const message = fbThreadMsg.value.trim();
+  if (!message || !fbActiveThreadId) return;
+  const t = fbFindThread(fbActiveThreadId);
+  const closed = t && (t.status || "open") === "closed";
+  fbThreadSend.disabled = true;
+  fbThreadStatus.hidden = false;
+  fbThreadStatus.className = "fb-status";
+  fbThreadStatus.textContent = "Sending…";
+  try {
+    const r = await fetch("api/feedback/reply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        threadId: fbActiveThreadId,
+        message,
+        wantReply: fbThreadReply.checked,
+        reopen: closed,
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) {
+      fbThreadMsg.value = "";
+      fbThreadMsgCount.textContent = "0 / 1000";
+      fbThreadReply.checked = false;
+      fbThreadStatus.hidden = true;
+      await fetchFeedbackThreads();
+      renderFeedbackThread();
+      renderFeedbackTicketList();
+      fbToast.textContent = (closed ? "Reopened & replied" : "Reply sent") +
+        " — posted to " + fbActiveThreadId;
+      fbToast.hidden = false;
+      clearTimeout(fbToastTimer);
+      fbToastTimer = setTimeout(() => { fbToast.hidden = true; }, 3000);
+    } else {
+      fbThreadStatus.textContent = j.error || "Send failed — try again.";
+      fbThreadStatus.className = "fb-status err";
+    }
+  } catch (_) {
+    fbThreadStatus.textContent = "Can't reach the bridge.";
+    fbThreadStatus.className = "fb-status err";
+  }
+  fbThreadSend.disabled = false;
+};
+fbSheet.onclick = (e) => { if (e.target === fbSheet) fbSheet.hidden = true; };
+fbThreadSheet.onclick = (e) => { if (e.target === fbThreadSheet) closeFeedbackThread(); };
+fbMsg.oninput = () => { fbMsgCount.textContent = fbMsg.value.length + " / 1000"; };
+fbThreadMsg.oninput = () => { fbThreadMsgCount.textContent = fbThreadMsg.value.length + " / 1000"; };
+fbSend.onclick = async () => {
+  const message = fbMsg.value.trim();
+  if (!message) { fbNote("Write a message first.", "err"); return; }
+  fbSend.disabled = true;
+  fbNote("Sending…");
+  try {
+    const r = await fetch("api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subject: fbSubject.value.trim(),
+        message,
+        wantReply: fbReply.checked,
+        name: "",
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) {
+      fbSubject.value = ""; fbMsg.value = "";
+      fbMsgCount.textContent = "0 / 1000";
+      fbNote("Sent — thanks!", "ok");
+      loadFeedbackThreads(); // new ticket joins the list
+      setTimeout(() => { fbSheet.hidden = true; fbNote(""); }, 1400);
+    } else {
+      fbNote(j.error || "Send failed — try again.", "err");
+    }
+  } catch (_) {
+    fbNote("Can't reach the bridge.", "err");
+  }
+  fbSend.disabled = false;
+};
+loadFeedbackMeta();
+/* Refresh the unread dot while the settings sheet sits open. */
+setInterval(() => { if (!menuSheet.hidden) loadFeedbackMeta(); }, 60000);
+
+/* ---------- update banner ---------- */
+/* Local VERSION vs the repo's latest GitHub release tag. Dismissal is
+   per-device (localStorage) and per-tag, so the next release re-shows. */
+const RELEASES_URL =
+  "https://api.github.com/repos/mgrove99/devin-voice-bridge/releases/latest";
+async function checkUpdate() {
+  try {
+    const r = await fetch(RELEASES_URL, { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) return;
+    const rel = await r.json();
+    const tag = (rel.tag_name || rel.name || "").trim();
+    const latest = tag.replace(/^v/i, "");
+    const cur = ((lastStatus && lastStatus.release_version) || APP_VERSION).replace(/^v/i, "");
+    if (!latest || latest === cur) return;
+    const ln = parseFloat(latest), cn = parseFloat(cur);
+    if (isFinite(ln) && isFinite(cn) && ln <= cn) return;
+    if (localStorage.getItem("dvb_upd_hide_" + tag)) return;
+    updText.textContent = "DevChat " + tag + " is available";
+    updLink.href = rel.html_url || "#";
+    updBanner.hidden = false;
+    updDismiss.onclick = () => {
+      localStorage.setItem("dvb_upd_hide_" + tag, "1");
+      updBanner.hidden = true;
+    };
+  } catch (_) {}
+}
+
 /* ---------- boot ---------- */
 $("aboutVer").textContent = "v" + APP_VERSION;
 xlog("app boot v" + APP_VERSION + " standalone=" + STANDALONE_PWA + " host=" + location.host);
+verifyAssets();
 restoreDraft();
 try {
   /* One-shot mic intent carried through an auto sign-in reload —
@@ -2950,3 +3425,7 @@ loadWorkspaces();
 pollState();
 setInterval(pollState, 3000);
 setInterval(() => setStatus(lastStatus), 1000);
+/* Give the first poll a beat to land so release_version is fresh, then
+   check for a newer GitHub release once an hour. */
+setTimeout(checkUpdate, 5000);
+setInterval(checkUpdate, 3600000);

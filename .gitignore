@@ -6,3 +6,7 @@ logs/
 bridge.log
 install-task.log
 _elev.txt
+setup.json
+auth-policy.json
+dist/stage/
+dist/DevChat.zip

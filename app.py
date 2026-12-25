@@ -5,10 +5,12 @@ This survives Cloudflare's ~100s proxy timeout and lets you queue a
 follow-up while Devin is still working.
 """
 
+import json
 import os
 import queue
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -30,6 +32,7 @@ elif sys.stdout is None:
 # (SYSTEM etc.) makes a "healthy" bridge where models/sends silently fail —
 # refuse to start so the failure is visible instead of zombie-alive.
 import getpass
+import hashlib
 
 if getpass.getuser().lower() in ("system", "local service", "network service"):
     sys.stderr.write(
@@ -41,13 +44,14 @@ if getpass.getuser().lower() in ("system", "local service", "network service"):
 
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from urllib.parse import quote
 
 import devin_runner as runner
 import devin_usage as usage
+import devportal_feedback as devportal
 import state_store as store
 import turn_control
 
@@ -79,6 +83,118 @@ _started = time.time()
 def _set_job(jid, **kw):
     with _jobs_lock:
         _jobs[jid].update(kw)
+    _persist_pending()
+
+
+def _persist_pending():
+    """Snapshot live jobs into state.json so a bridge restart can re-attach
+    to in-flight devin processes instead of reporting nothing running.
+    Only queued/running jobs are kept — terminal states drop out."""
+    with _jobs_lock:
+        snap = {
+            jid: {
+                "id": jid,
+                "status": j["status"],
+                "chat": j.get("chat"),
+                "session_id": j.get("session_id"),
+                "pid": j.get("pid"),
+                "started": j.get("started"),
+                "workspace": j.get("workspace"),
+            }
+            for jid, j in _jobs.items()
+            if j["status"] in ("queued", "running")
+        }
+    store.set_state(active_jobs=snap)
+
+
+def _pid_alive(pid):
+    """Is this Windows pid still running? Used to track devin processes
+    that outlived the bridge instance that spawned them."""
+    if not pid:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+
+    h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+    ctypes.windll.kernel32.CloseHandle(h)
+    return code.value == 259  # STILL_ACTIVE
+
+
+def _recover_orphan(jid):
+    """Re-attach to a devin process that outlived a bridge restart. While
+    the pid lives the job stays 'running' (live activity still flows via
+    the session DB); when it exits we pull the reply back out of the
+    session and file it like a normal finish."""
+    while True:
+        with _jobs_lock:
+            job = dict(_jobs.get(jid) or {})
+        if not job or job["status"] != "running":
+            return
+        if not _pid_alive(job.get("pid")):
+            break
+        time.sleep(2)
+    time.sleep(2)  # let the CLI flush sessions.db before we read it
+    chat_id = job.get("chat")
+    sid = job.get("session_id") or runner.latest_session_id(
+        job.get("workspace") or store.get("workspace")
+    )
+    if sid and not job.get("session_id"):
+        store.set_chat(chat_id, session_id=sid)
+        _set_job(jid, session_id=sid)
+    reply = runner.last_assistant_message(sid) if sid else ""
+    last_devin = ""
+    for c in store.get("chats") or []:
+        if c.get("id") == chat_id:
+            for m in reversed(c.get("transcript") or []):
+                if m.get("role") == "devin":
+                    last_devin = (m.get("text") or "").strip()
+                    break
+    if reply and reply != last_devin:
+        spoken = runner.extract_spoken(reply)
+        store.append_msg("devin", reply, chat_id)
+        store.set_chat(chat_id, last_spoken=spoken)
+        _set_job(jid, status="done", text=reply, spoken=spoken, done_at=time.time())
+    elif reply:
+        _set_job(jid, status="done", text=reply, done_at=time.time())
+    else:
+        _set_job(
+            jid,
+            status="done",
+            error="Turn ended while the bridge was restarting.",
+            done_at=time.time(),
+        )
+
+
+def _restore_jobs():
+    """On boot, re-adopt devin processes the previous bridge instance left
+    running — the activity feed keeps reporting instead of folding to a
+    false Done. Jobs that never spawned (queued) can't be re-run and are
+    marked cancelled."""
+    for jid, j in (store.get("active_jobs") or {}).items():
+        if j.get("status") not in ("queued", "running"):
+            continue
+        with _jobs_lock:
+            _jobs[jid] = dict(j, orphaned=True)
+        if j.get("status") == "queued":
+            _set_job(
+                jid,
+                status="cancelled",
+                error="Bridge restarted before this turn could start.",
+                done_at=time.time(),
+            )
+            if j.get("chat"):
+                store.append_msg("devin", "■ Stopped — bridge restarted.", j["chat"])
+        else:
+            threading.Thread(target=_recover_orphan, args=(jid,), daemon=True).start()
 
 
 def _worker():
@@ -98,6 +214,7 @@ def _worker():
                     mode=mode,
                     model=model,
                     control=control,
+                    on_start=lambda p: _set_job(jid, pid=p.pid),
                 )
                 if res["ok"]:
                     reply = res["text"]
@@ -208,6 +325,31 @@ class ModelBody(BaseModel):
 
 class LogBody(BaseModel):
     line: str = ""
+
+
+class FeedbackBody(BaseModel):
+    subject: str = ""
+    message: str = ""
+    wantReply: bool = False
+    name: str = ""
+
+
+class FeedbackReadBody(BaseModel):
+    threadId: str = ""
+
+
+class FeedbackReplyBody(BaseModel):
+    threadId: str = ""
+    message: str = ""
+    wantReply: bool | None = None
+    reopen: bool = False
+
+
+class SetupBody(BaseModel):
+    tunnel: str = "none"            # ngrok | cloudflare | none
+    ngrokToken: str = ""
+    authUser: str = ""
+    authPass: str = ""
 
 
 @app.get("/api/health")
@@ -359,6 +501,63 @@ def api_shutdown():
     return {"ok": True, "stopping": True}
 
 
+_ui_ver = {"v": "", "mt": 0.0}
+
+
+def _ui_version():
+    """Current UI build, parsed from static/app.js APP_VERSION. The phone
+    compares this to its running build on every state poll: a mismatch
+    means a cache somewhere (Cloudflare edge, HTTP, SW) handed it a stale
+    shell, and it reloads itself onto a fresh ?v= URL. Re-reads the file
+    only when mtime changes."""
+    p = os.path.join(STATIC, "app.js")
+    try:
+        mt = os.path.getmtime(p)
+        if mt != _ui_ver["mt"]:
+            m = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', open(p, encoding="utf-8").read(2000))
+            _ui_ver.update(v=m.group(1) if m else "", mt=mt)
+    except OSError:
+        pass
+    return _ui_ver["v"]
+
+
+_rel_ver = {"v": "", "mt": 0.0}
+
+
+def _release_version():
+    """Distribution version from the VERSION file — compared by the client
+    against the repo's latest GitHub release for the update banner."""
+    p = os.path.join(_HERE, "VERSION")
+    try:
+        mt = os.path.getmtime(p)
+        if mt != _rel_ver["mt"]:
+            with open(p, encoding="utf-8") as fh:
+                _rel_ver.update(v=fh.read().strip(), mt=mt)
+    except OSError:
+        pass
+    return _rel_ver["v"]
+
+
+_fb_unread_cache = {"at": 0.0, "n": 0}
+
+
+def _feedback_unread():
+    """Unread portal replies, folded into /api/state so the phone's 3s poll
+    can badge the feedback bar — cached 15s server-side so we don't hammer
+    the portal on every tick."""
+    if not devportal.configured():
+        return 0
+    now = time.time()
+    if now - _fb_unread_cache["at"] < 15:
+        return _fb_unread_cache["n"]
+    _fb_unread_cache["at"] = now
+    try:
+        _fb_unread_cache["n"] = devportal.unread_count()
+    except Exception:
+        pass  # portal unreachable — keep the last known count
+    return _fb_unread_cache["n"]
+
+
 @app.get("/api/state")
 def api_state(chat: str = ""):
     snap = store.snapshot(chat or None)
@@ -367,6 +566,9 @@ def api_state(chat: str = ""):
         model_label=runner.MODEL_LABEL,
         busy=_busy(),
         pending=_pending_jobs(),
+        feedback_unread=_feedback_unread(),
+        ui_version=_ui_version(),
+        release_version=_release_version(),
     )
     return snap
 
@@ -459,7 +661,9 @@ def api_send(body: SendBody):
             "model": model,
             "chat": chat_id,
             "session_id": session_id,
+            "workspace": workspace,
         }
+    _persist_pending()
     control = turn_control.TurnControl()
     with _controls_lock:
         _controls[jid] = control
@@ -507,6 +711,17 @@ def _cancel_pending(scope_chat=None, label="■ Stopped."):
             control = _controls.get(jid)
         if control:
             control.cancel()
+        elif job.get("orphaned") and job.get("pid"):
+            # Re-adopted process — no TurnControl exists; taskkill the tree.
+            subprocess.run(
+                ["taskkill", "/PID", str(job["pid"]), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            with _jobs_lock:
+                _jobs[jid].update(status="cancelled", error="Stopped.", done_at=time.time())
+            _persist_pending()
         stopped += 1
         with _jobs_lock:
             stopped_chats.add((_jobs.get(jid) or {}).get("chat"))
@@ -618,26 +833,267 @@ def api_client_log(body: LogBody):
     return {"ok": True}
 
 
+# ---------- feedback loop → DevPortal ----------
+# The phone never talks to the portal directly: these endpoints forward
+# with the shared app secret, so the secret stays on the bridge machine.
+
+@app.post("/api/feedback")
+def api_feedback(body: FeedbackBody):
+    if not devportal.configured():
+        return JSONResponse(
+            {"ok": False, "error": "Feedback is not configured on this bridge yet."},
+            status_code=503,
+        )
+    if not body.message.strip():
+        return JSONResponse({"ok": False, "error": "empty"}, status_code=400)
+    try:
+        res = devportal.send_feedback(
+            body.subject,
+            body.message,
+            want_reply=body.wantReply,
+            name=body.name,
+            ui_version=_ui_version(),
+        )
+        return {"ok": True, "result": res}
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
+
+
+@app.get("/api/feedback/meta")
+def api_feedback_meta():
+    """Drives the settings feedback bar: hidden when unconfigured, name
+    prefill, unread-reply count for the dot."""
+    meta = {"configured": devportal.configured(), "name": store.get("feedback_name") or "", "unread": 0}
+    if meta["configured"]:
+        try:
+            meta["unread"] = devportal.unread_count()
+        except Exception:
+            pass  # portal unreachable — bar still opens, count just stays 0
+    return meta
+
+
+@app.get("/api/feedback/threads")
+def api_feedback_threads():
+    """Full reply threads for the feedback sheet — each thread carries its
+    messages so the UI can show the whole conversation."""
+    if not devportal.configured():
+        return JSONResponse({"ok": False, "error": "not configured"}, status_code=503)
+    try:
+        data = devportal.replies()
+        threads = data.get("threads") if isinstance(data, dict) else data
+        unread = data.get("unread") if isinstance(data, dict) else None
+        return {"ok": True, "unread": unread, "threads": threads or []}
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
+
+
+@app.post("/api/feedback/read")
+def api_feedback_read(body: FeedbackReadBody):
+    if not devportal.configured():
+        return JSONResponse({"ok": False, "error": "not configured"}, status_code=503)
+    try:
+        devportal.mark_read(body.threadId)
+        return {"ok": True}
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
+
+
+@app.post("/api/feedback/reply")
+def api_feedback_reply(body: FeedbackReplyBody):
+    """User replies inside a thread — the chat half of the feedback loop."""
+    if not devportal.configured():
+        return JSONResponse({"ok": False, "error": "not configured"}, status_code=503)
+    if not body.threadId.strip() or not body.message.strip():
+        return JSONResponse({"ok": False, "error": "empty"}, status_code=400)
+    try:
+        res = devportal.reply(
+            body.threadId,
+            body.message,
+            want_reply=body.wantReply,
+            reopen=body.reopen,
+            ui_version=_ui_version(),
+        )
+        return {"ok": True, "result": res}
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
+
+
+@app.post("/api/feedback/close")
+def api_feedback_close(body: FeedbackReadBody):
+    if not devportal.configured():
+        return JSONResponse({"ok": False, "error": "not configured"}, status_code=503)
+    try:
+        return {"ok": True, "result": devportal.close_thread(body.threadId)}
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
+
+
+@app.post("/api/feedback/reopen")
+def api_feedback_reopen(body: FeedbackReadBody):
+    if not devportal.configured():
+        return JSONResponse({"ok": False, "error": "not configured"}, status_code=503)
+    try:
+        return {"ok": True, "result": devportal.reopen_thread(body.threadId)}
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:300]}, status_code=502)
+
+
+# ---------- first-run setup wizard ----------
+# Served at /setup by install.ps1 after the scheduled tasks register.
+# Choices land in setup.json (tunnel) and auth-policy.json (basic-auth
+# policy) — the tunnel task / proxy layer reads them, the bridge just
+# keeps them.
+
+SETUP_FILE = os.path.join(_HERE, "setup.json")
+AUTH_POLICY_FILE = os.path.join(_HERE, "auth-policy.json")
+
+
+def _setup_state():
+    try:
+        with open(SETUP_FILE, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
+
+@app.get("/setup")
+def setup_page():
+    return FileResponse(os.path.join(STATIC, "setup.html"))
+
+
+@app.get("/api/setup")
+def api_setup_get():
+    st = _setup_state()
+    return {
+        "tunnel": st.get("tunnel") or "none",
+        "ngrok_token_set": bool(st.get("ngrok_token")),
+        "auth_set": os.path.exists(AUTH_POLICY_FILE),
+        "install_id": devportal.install_id(),
+        "feedback_configured": devportal.configured(),
+        "version": _release_version(),
+        "port": int(os.environ.get("DEVIN_BRIDGE_PORT", "8765")),
+    }
+
+
+@app.post("/api/setup")
+def api_setup_post(body: SetupBody):
+    st = _setup_state()
+    if body.tunnel in ("ngrok", "cloudflare", "none"):
+        st["tunnel"] = body.tunnel
+    if body.ngrokToken.strip():
+        st["ngrok_token"] = body.ngrokToken.strip()
+        # Best effort: hand the token to a locally installed ngrok agent so
+        # the tunnel task needs no extra args. Failure is non-fatal — the
+        # token stays in setup.json either way.
+        ngrok = shutil.which("ngrok")
+        if ngrok:
+            try:
+                subprocess.run(
+                    [ngrok, "config", "add-authtoken", st["ngrok_token"]],
+                    capture_output=True, timeout=20,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                )
+            except Exception:
+                pass
+    try:
+        with open(SETUP_FILE, "w", encoding="utf-8") as fh:
+            json.dump(st, fh, indent=2)
+    except OSError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)[:200]}, status_code=500)
+    if body.authUser.strip() and body.authPass:
+        import hashlib
+
+        policy = {
+            "user": body.authUser.strip()[:64],
+            "pass_sha256": hashlib.sha256(body.authPass.encode()).hexdigest(),
+        }
+        try:
+            with open(AUTH_POLICY_FILE, "w", encoding="utf-8") as fh:
+                json.dump(policy, fh, indent=2)
+        except OSError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)[:200]}, status_code=500)
+    return {"ok": True, "tunnel": st.get("tunnel") or "none"}
+
+
+# ---------- asset integrity ----------
+
+_ASSET_FILES = [
+    "index.html", "style.css", "color-chart.js", "app.js", "pull-refresh.js",
+    "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",
+    "icon-maskable-512.png", "devchat-wordmark.png", "devchat-header.png",
+    "fonts/orbitron-700.woff2",
+]
+
+
+def _asset_bytes(name):
+    """The exact bytes a client receives — index.html and sw.js get their
+    version stamps re-written at serve time, so hash the rewritten body."""
+    raw = open(os.path.join(STATIC, name), "rb").read()
+    if name == "index.html":
+        return re.sub(r"\?v=\d+", "?v=" + _ui_version(), raw.decode("utf-8")).encode()
+    if name == "sw.js":
+        return re.sub(r"dvb-v\d+", "dvb-v" + _ui_version(), raw.decode("utf-8")).encode()
+    return raw
+
+
+@app.get("/api/ui_manifest")
+def api_ui_manifest():
+    """Expected build + sha256 of every shipped asset. The phone hashes the
+    files it fetched and diffs against this — a stale cache anywhere in the
+    chain (SW, browser, Cloudflare edge) shows up as a named mismatch
+    instead of a mystery 'old UI'."""
+    files = {}
+    for name in _ASSET_FILES:
+        try:
+            b = _asset_bytes(name)
+            files[name] = {"sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)}
+        except OSError:
+            pass
+    return {"version": _ui_version(), "files": files}
+
+
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(STATIC, "index.html"))
+    # Asset ?v= pins are re-stamped to the current UI build at serve time —
+    # bumping APP_VERSION busts every cache key (css, sw, manifest) without
+    # hand-editing each pin, which is how stale stylesheets shipped.
+    html = open(os.path.join(STATIC, "index.html"), encoding="utf-8").read()
+    html = re.sub(r"\?v=\d+", "?v=" + _ui_version(), html)
+    return HTMLResponse(html)
 
 
 @app.get("/static/sw.js")
 def service_worker():
     # Registered with scope "./" — under the /devin proxy that's /devin/,
     # broader than the script's own /static/ dir, so it needs this header.
-    return FileResponse(
-        os.path.join(STATIC, "sw.js"),
+    # The cache name is re-stamped to the UI build too, so each release
+    # reinstalls the worker and drops the old precache automatically.
+    js = open(os.path.join(STATIC, "sw.js"), encoding="utf-8").read()
+    js = re.sub(r"dvb-v\d+", "dvb-v" + _ui_version(), js)
+    return HTMLResponse(
+        js,
         media_type="application/javascript",
         headers={"Service-Worker-Allowed": "/"},
     )
+
+
+@app.middleware("http")
+async def no_cache_static(request, call_next):
+    res = await call_next(request)
+    p = request.url.path
+    # UI shell must revalidate every load — heuristic browser/PWA caching
+    # pinned stale index.html/app.js builds (version stayed old after
+    # refresh). no-cache still allows cheap 304s via ETag.
+    if request.method == "GET" and (p == "/" or p.startswith("/static/")):
+        res.headers["Cache-Control"] = "no-cache"
+    return res
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 if __name__ == "__main__":
+    _restore_jobs()
     host = os.environ.get("DEVIN_BRIDGE_HOST", "127.0.0.1")
     port = int(os.environ.get("DEVIN_BRIDGE_PORT", "8765"))
     uvicorn.run(app, host=host, port=port, log_level="warning")
