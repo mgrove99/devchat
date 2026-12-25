@@ -186,13 +186,14 @@
     .dc-chip {
       border: 1.5px solid #35d07f; color: #35d07f; border-radius: 20px;
       font-size: 8.5px; font-weight: 800; padding: 3px 10px; letter-spacing: .03em;
+      position: relative;
     }
     .dc-ic {
       background: #1a2334; border: 1px solid #25314a; border-radius: 16px;
       color: #dbe6f5; font-size: 8px; padding: 3px 8px;
     }
     .dc-ic.chat { display: flex; flex-direction: column; line-height: 1.15;
-      border-radius: 12px; }
+      border-radius: 12px; position: relative; }
     .dc-ic.chat small { color: #8fa3c0; font-size: 6.5px; }
     .dc-ic.model { color: #35d07f; border-color: #35d07f; margin-left: auto;
       border-radius: 16px; position: relative; }
@@ -244,6 +245,7 @@
     .dc-attach {
       width: 24px; height: 24px; border-radius: 50%; padding: 0; flex: none;
       display: flex; align-items: center; justify-content: center; font-size: 10px;
+      position: relative;
     }
     .dc-input {
       flex: 1; background: #1a2334; border: 1px solid #25314a; border-radius: 18px;
@@ -253,6 +255,7 @@
       width: 26px; height: 26px; border-radius: 50%; flex: none;
       background: #4f9dff; color: #06121f; font-size: 12px; font-weight: 800;
       display: flex; align-items: center; justify-content: center;
+      position: relative;
     }
     .dc-ctl { display: flex; gap: 6px; }
     .dc-mic {
@@ -304,7 +307,7 @@
 <main>
   <h1>Deleron DevChat</h1>
   <div class="sub">Talk to Devin from your phone — you speak or type, Devin answers out loud.
-    A tiny helper app runs on this computer, and your phone reaches it through a private link.</div>
+    A tiny helper app runs on this computer, and your phone reaches it through a secure tunnel (ngrok, or Cloudflare).</div>
 
   <h2>How it works — the big picture</h2>
   <div class="diagram">
@@ -315,9 +318,9 @@
         Speak or type — hear the answer.</div>
     </div>
     <div class="link">
-      <div class="ltitle">Private link</div>
+      <div class="ltitle">Secure tunnel</div>
       <div class="pipe"></div>
-      <div class="ldesc">A secure connection (called a <b>tunnel</b>) that lets your phone reach your computer from anywhere</div>
+      <div class="ldesc">An <b>ngrok</b> tunnel — or Cloudflare — that lets your phone reach your computer from anywhere, with your chats locked to your sign-in</div>
     </div>
     <div class="node">
       <div class="device ic-computer">
@@ -347,10 +350,10 @@
         </div>
         <div class="dc-brand"><span class="b-dev">Dev</span><span class="b-chat">CHAT</span></div>
         <div class="dc-top">
-          <span class="dc-chip">BYPASS</span>
-          <span class="dc-ic chat">💬1<small>Chat 1</small></span>
+          <span class="dc-chip">BYPASS<span class="tag" style="right:-8px">12</span></span>
+          <span class="dc-ic chat">💬1<small>Chat 1</small><span class="tag" style="right:-7px">11</span></span>
           <span class="dc-ic model">SWE-2 Medium · Free 📎<span class="tag" style="right:-7px">10</span></span>
-          <span class="dc-ic">⋮</span>
+          <span class="dc-ic" style="position:relative">⋮<span style="position:absolute;right:-4px;top:-6px;min-width:13px;height:13px;border-radius:7px;background:#f5b544;color:#1a1205;font-size:8px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px">1</span><span class="tag" style="right:-7px;top:14px">15</span></span>
         </div>
         <div class="dc-ws">📁 MyPC\devin_voice_bridge</div>
         <div class="chat-body">
@@ -362,9 +365,9 @@
         <div class="ph-status">Devin is working… 38s · last activity 2s ago<span class="tag" style="right:6px">5</span></div>
         <div class="dc-dock">
           <div class="dc-draft">
-            <span class="dc-mini dc-attach">📎</span>
+            <span class="dc-mini dc-attach">📎<span class="tag" style="right:-7px">13</span></span>
             <span class="dc-input">Type or edit</span>
-            <span class="dc-send">↑</span>
+            <span class="dc-send">↑<span class="tag" style="right:-6px">14</span></span>
           </div>
           <div class="dc-ctl">
             <span class="dc-mic">🎙 Start listening<span class="tag">6</span></span>
@@ -379,17 +382,22 @@
     </div>
     <div class="legend">
       <div class="li"><div class="n">1</div><div class="t"><b>What you send</b> — type it, or just talk. DevChat reads the answers out loud.</div></div>
-      <div class="li"><div class="n">2</div><div class="t"><b>Live progress</b> — while Devin works, you can watch each step as it happens.</div></div>
+      <div class="li"><div class="n">2</div><div class="t"><b>Live progress</b> — while Devin works, you can watch each step as it happens. <i>Adjustable via Settings (⋮).</i></div></div>
       <div class="li"><div class="n">3</div><div class="t"><b>Helpful notes</b> — if the connection hiccups, DevChat fixes itself and tells you.</div></div>
       <div class="li"><div class="n">4</div><div class="t"><b>Devin's answers</b> — it's the same Devin as on this computer, so nothing is ever out of sync.</div></div>
-      <div class="li"><div class="n">5</div><div class="t"><b>What's happening now</b> — how long Devin's been working and whether you're connected.</div></div>
-      <div class="li"><div class="n">6</div><div class="t"><b>The microphone</b> — tap it, talk, and your words go straight to Devin.</div></div>
+      <div class="li"><div class="n">5</div><div class="t"><b>What's happening now</b> — how long Devin's been working and whether you're connected. <i>Adjustable via Settings (⋮).</i></div></div>
+      <div class="li"><div class="n">6</div><div class="t"><b>The microphone</b> — tap it, talk, and your words go straight to Devin. <i>Adjustable via Settings (⋮).</i></div></div>
       <div class="li"><div class="n">7</div><div class="t"><b>Muted</b> — silences the spoken answers. Your chats still update, just quietly.</div></div>
       <div class="li"><div class="n">8</div><div class="t"><b>Stop all</b> — the panic button. Stops Devin's work and the speaking, in every chat at once.</div></div>
       <div class="li"><div class="n">9</div><div class="t"><b>Replay</b> — missed what it said? Reads Devin's last answer out loud again.</div></div>
       <div class="li"><div class="n">10</div><div class="t"><b>The paperclip</b> — next to the model name, this tells you whether the current model can take attachments.
         <b>📎</b> means yes — you can paste or attach images and files.
         <b>📎̶</b> (paperclip with a line through it) means that model can't — the attach button won't do anything.</div></div>
+      <div class="li"><div class="n">11</div><div class="t"><b>Your chats</b> — tap 💬 up top to see every conversation, jump between them, rename one (✎), close one (✕), or start a <b>＋ New chat</b>.</div></div>
+      <div class="li"><div class="n">12</div><div class="t"><b>Devin's mode</b> — the green chip (BYPASS here). Tap it to pick how Devin works — e.g. full-auto bypass vs. asking before it acts.</div></div>
+      <div class="li"><div class="n">13</div><div class="t"><b>Attach</b> — the 📎 in the bottom-left. Attach photos or files from your phone straight into the chat (screenshots work great).</div></div>
+      <div class="li"><div class="n">14</div><div class="t"><b>Send — and stop</b> — tap ↑ to send. While Devin works, it turns into a ■ stop sign — tap it to stop <b>just this chat</b> (everything else keeps running).</div></div>
+      <div class="li"><div class="n">15</div><div class="t"><b>Settings + unread replies</b> — the ⋮ button opens Settings (text size, bubble look, done chime, scrollbars, send feedback). The little amber number on it counts <b>unread feedback replies</b> — see a 1? A reply is waiting for you inside.</div></div>
     </div>
   </div>
 
@@ -452,7 +460,9 @@
   <h2>Step 3 — on your phone</h2>
   <div class="card">Open the link the setup page gives you, tap "Add to Home Screen"
     when your phone offers it, pick what you want to work on — and you're done.
-    DevChat is now an icon on your phone like any other app.</div>
+    DevChat is now an icon on your phone like any other app.<br><br>
+    <b>Heads up:</b> this is for <b>Android</b> phones — iPhone owners already
+    have the official Devin app, so they don't need this.</div>
 
   <div class="note">
     Changed your mind later? Removing it is one command.<br>
