@@ -527,15 +527,25 @@
     <li><b>Devin, already set up on this computer</b> — if you haven't yet, get it from
       <a href="https://devin.ai">devin.ai</a>, open it once, and sign in.
       Don't worry — the installer checks this and tells you if anything's missing.</li>
-    <li>One of the two connection options below — you can pick during setup.</li>
+    <li><b>One secure tunnel</b> — pick ONE of the two below and set it up
+      <b>before</b> running the installer (~5 minutes). The installer will
+      find whichever you chose and finish the wiring for you.</li>
   </ul></div>
 
-  <h2>How your phone connects — pick ONE</h2>
+  <h2>How your phone connects — pick ONE, set it up first</h2>
   <div class="os-row">
     <div class="os" style="border-color:#4f9dff">
       <div class="osname"><b style="color:#f5b544">ngrok</b> — the easy one, pick this</div>
-      Free account at <a href="https://ngrok.com">ngrok.com</a>. During setup
-      you'll copy one short code from their website and paste it in — that's it.<br>
+      <ol class="flow">
+        <li>Free account at <a href="https://dashboard.ngrok.com/signup">dashboard.ngrok.com/signup</a></li>
+        <li>Get the app: <a href="https://ngrok.com/download">ngrok.com/download</a>
+          (Windows quick way: <code>winget install ngrok.ngrok</code>)</li>
+        <li>Copy your authtoken from
+          <a href="https://dashboard.ngrok.com/get-started/your-authtoken">dashboard.ngrok.com → Your Authtoken</a></li>
+        <li>One-time connect — open a terminal and run:<br>
+          <code>ngrok config add-authtoken &lt;your-token&gt;</code><br>
+          (or let the installer do it — it'll ask)</li>
+      </ol>
       <b>Good news:</b> even the free plan gives you one permanent address that
       never changes, so the link on your phone stays the same forever.
     </div>
@@ -543,8 +553,10 @@
       <div class="osname"><b style="color:#f5b544">Cloudflare Tunnel</b> — only if you own a website domain</div>
       For people who already have their own domain set up on Cloudflare and
       want the link on their own web address — like
-      <code>devchat.yourname.com</code>. It's also a permanent address.
-      It just takes more work to configure.<br>
+      <code>devchat.yourname.com</code>.<br>
+      Install cloudflared:
+      <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/">Cloudflare downloads</a>
+      (or <code>winget install Cloudflare.cloudflared</code>).<br>
       <b>If "I own a domain" doesn't sound like you, skip this</b> — ngrok
       is the one you want.
     </div>
@@ -573,7 +585,7 @@
     <li>Makes sure Python and Devin are ready — if anything's missing, it stops and tells you exactly what to fix.</li>
     <li>Sets up everything the app needs, in its own private space — it won't touch anything else on your computer.</li>
     <li>Turns DevChat on every time you log in — no windows, no effort, it's just always there.</li>
-    <li>Asks which connection option you picked above and sets that up automatically too.</li>
+    <li>Finds the tunnel you set up above and connects it — if neither is ready, it points you back here and lets you pick anyway.</li>
     <li>Opens a friendly <b>setup page</b> in your browser to walk you through the last details.</li>
   </ol></div>
 

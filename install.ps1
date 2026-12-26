@@ -68,17 +68,40 @@ else {
 }
 
 Step "Tunnel"
-# Default to a tunnel tool that's already installed — Skip is only the
-# fallback when neither exists (the only choice that can't fail).
-$haveNgrok = [bool](Get-Command ngrok -ErrorAction SilentlyContinue) -or
-             (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\ngrok.exe"))
-$haveCf    = [bool](Get-Command cloudflared -ErrorAction SilentlyContinue) -or
-             (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\cloudflared.exe"))
-$default = if ($haveNgrok) { "1" } elseif ($haveCf) { "2" } else { "3" }
+# Detect what START HERE had them set up: ngrok ready = exe + authtoken
+# saved; cloudflared ready = exe installed. Default = the ready one.
+$ngrokExe = (Get-Command ngrok -ErrorAction SilentlyContinue).Source
+if (-not $ngrokExe -and (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\ngrok.exe"))) {
+    $ngrokExe = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\ngrok.exe"
+}
+$ngrokReady = $false
+if ($ngrokExe) {
+    foreach ($cfg in @("$env:USERPROFILE\.ngrok2\ngrok.yml",
+                      (Join-Path $env:LOCALAPPDATA "ngrok\ngrok.yml"))) {
+        if ((Test-Path $cfg) -and (Select-String -Path $cfg -Pattern 'authtoken' -Quiet)) {
+            $ngrokReady = $true
+        }
+    }
+}
+$cfExe = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+if (-not $cfExe -and (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\cloudflared.exe"))) {
+    $cfExe = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\cloudflared.exe"
+}
+$default = if ($ngrokReady) { "1" } elseif ($cfExe) { "2" } else { "3" }
+$tag1 = if ($ngrokReady) { "(ready)" } elseif ($ngrokExe) { "(installed — needs authtoken)" } else { "(not set up)" }
+$tag2 = if ($cfExe) { "(ready)" } else { "(not set up)" }
 Write-Host "  How should your phone reach this PC when you're off Wi-Fi?"
-Write-Host "    [1] ngrok             (fixed domain, needs authtoken)"
-Write-Host "    [2] Cloudflare Tunnel (free quick tunnel, needs cloudflared)"
-Write-Host "    [3] Skip              (local network only)"
+Write-Host "    [1] ngrok             (free account, permanent address)  $tag1"
+Write-Host "    [2] Cloudflare Tunnel (needs your own domain)            $tag2"
+Write-Host "    [3] Skip              (same Wi-Fi only)"
+if (-not $ngrokReady -and -not $cfExe) {
+    Write-Host "  Neither is set up yet — START HERE.html walks you through it (~5 min)." -ForegroundColor Yellow
+    $open = Read-Host "  Open START HERE in your browser? [Y/n]"
+    if ($open -notmatch '^n') {
+        $guide = Join-Path (Split-Path $appDir) "START HERE.html"
+        if (Test-Path $guide) { try { Start-Process $guide } catch {} }
+    }
+}
 $tunnel = $null
 while (-not $tunnel) {
     $tunnelChoice = Read-Host "  Choice [$default]"
