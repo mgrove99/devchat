@@ -10,6 +10,9 @@ domain). It's the same Devin you already use, so everything stays in sync.
 
 **v142** · Android phones (iPhone users: use the official Devin app instead).
 
+**→ [Start Here guide](https://mgrove99.github.io/devchat/)** — the full setup
+walkthrough with one-line installers. Start there.
+
 ## How it works
 
 ```
@@ -28,25 +31,26 @@ This computer (bridge + Devin CLI)
 
 ## Before you start
 
-- **Python 3.10+** — from python.org/downloads
-- **Devin already set up on this computer** — devin.ai, open once, sign in
-- **One connection option** (pick during setup):
-  - **ngrok** — the easy one. Free account, paste one code, done. Free
-    plan includes one permanent address.
-  - **Cloudflare Tunnel** — only if you already own a domain on Cloudflare.
+- **Python 3.10+** — from python.org/downloads (the only manual install)
+- **A free ngrok account** — the setup wizard asks for one authtoken
+  (Cloudflare Tunnel works too if you own a domain)
 
 ## Install
 
-1. Unzip `DevChat.zip` somewhere permanent (e.g. `Documents/DevChat`).
-2. Run the installer:
-   - **Windows:** double-click `Install DevChat.cmd`
-   - **Mac:** `bash "Install DevChat.sh"`
-3. On your phone: open the link the setup page gives you, tap
-   **Add to Home Screen** — DevChat is now an icon like any other app.
+One line per OS — it fetches, unzips, and installs everything, then opens
+the setup wizard (installs Devin, connects your tunnel, gives your phone link):
 
-The installer sets everything up in its own space, starts DevChat on
-every login, configures your chosen tunnel, and opens a setup page in
-your browser for the last details.
+- **Windows** (PowerShell):
+  `irm https://github.com/mgrove99/devchat/releases/download/v1.0/DevChat-1.0.zip -OutFile DevChat.zip; Expand-Archive DevChat.zip DevChat; & "DevChat\Install DevChat.cmd"`
+- **Mac** (Terminal):
+  `curl -L https://github.com/mgrove99/devchat/releases/download/v1.0/DevChat-1.0.zip -o DevChat.zip && unzip DevChat.zip -d DevChat && bash DevChat/devchat/install.sh`
+
+Then on your phone: open the link the wizard gives you, tap
+**Add to Home Screen** — DevChat is now an icon like any other app.
+
+Prefer a zip? Grab `DevChat-1.0.zip` from
+[Releases](https://github.com/mgrove99/devchat/releases) — Windows users
+double-click `Install DevChat.cmd`, Mac users `Install DevChat.command`.
 
 ## Uninstall
 

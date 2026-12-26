@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DevChat - Start Here</title>
+  <style>
+    body {
+      margin: 0; padding: 40px 16px; background: #0b0f17; color: #dbe6f5;
+      font: 16px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex; justify-content: center;
+    }
+    main { max-width: 680px; width: 100%; }
+    h1 { font-size: 26px; margin: 0 0 4px; }
+    h2 { font-size: 19px; font-weight: 800; color: #c8d6ec; margin: 34px 0 12px; }
+    .sub { color: #8fa3c0; margin-bottom: 8px; }
+    .card {
+      background: #131a26; border: 1px solid #25314a; border-radius: 12px;
+      padding: 14px 18px; margin-bottom: 12px;
+    }
+    .card b { color: #4f9dff; }
+    .os-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .os {
+      flex: 1; min-width: 240px;
+      background: #131a26; border: 1px solid #2f4a75; border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .os .osname { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+    code {
+      background: #182130; border-radius: 5px; padding: 1px 7px;
+      font-size: 13px; color: #9fc4ff;
+    }
+    a { color: #4f9dff; }
+    .req li { margin-bottom: 6px; }
+    .flow { list-style: none; padding: 0; margin: 0; counter-reset: f; }
+    .flow li {
+      counter-increment: f; position: relative;
+      padding: 8px 0 8px 40px; border-bottom: 1px solid #1c2637;
+    }
+    .flow li:last-child { border-bottom: none; }
+    .flow li::before {
+      content: counter(f); position: absolute; left: 4px; top: 10px;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #182b46; color: #4f9dff; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .note { color: #8fa3c0; font-size: 13px; margin-top: 26px; }
+    .ver {
+      position: fixed; top: 10px; right: 12px; z-index: 9;
+      font-size: 11px; color: #8fa3c0;
+      background: rgba(19,26,38,.92); border: 1px solid #25314a;
+      border-radius: 8px; padding: 3px 10px;
+    }
+
+    /* ---------- big numbered part headers ---------- */
+    .partline {
+      border: none; height: 12px; border-radius: 6px;
+      background: linear-gradient(90deg, #4f9dff, #2f6fd0 60%, #4f9dff);
+      margin: 64px 0 0; box-shadow: 0 0 18px rgba(79,157,255,.6);
+    }
+    .part {
+      display: flex; align-items: center; gap: 16px;
+      margin: 18px 0 6px; padding: 20px 22px;
+      background: linear-gradient(90deg, #182b46, #131a26 70%);
+      border: 1px solid #2f4a75; border-left: 5px solid #4f9dff;
+      border-radius: 12px;
+    }
+    .part .pnum {
+      flex: none; width: 56px; height: 56px; border-radius: 50%;
+      background: #4f9dff; color: #06121f;
+      font-size: 28px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 10px rgba(79,157,255,.35);
+    }
+    .part .ptitle { font-size: 26px; font-weight: 800; color: #ffd98a; letter-spacing: .01em; }
+    .part .psub { font-size: 12.5px; color: #8fa3c0; margin-top: 1px; }
+    .flow li a { color: inherit; text-decoration: none; }
+    .flow li a b { color: #4f9dff; }
+    .flow li a:hover b { text-decoration: underline; }
+
+    /* ---------- settings sheet mock ---------- */
+    .set-mock { flex: 1; display: flex; flex-direction: column; padding: 8px 10px; }
+    .set-title {
+      font-size: 11px; font-weight: 800; letter-spacing: .18em; color: #b9c8e2;
+      padding: 6px 2px 12px; display: flex; align-items: center;
+    }
+    .set-x {
+      margin-left: auto; width: 26px; height: 26px; border-radius: 9px;
+      background: #0d1320; color: #c9d6ee; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .set-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
+    }
+    .stile {
+      background: #1a2334; border: 1px solid #25314a; border-radius: 13px;
+      padding: 11px 4px 8px; text-align: center; position: relative;
+    }
+    .stile .si { font-size: 14px; display: block; margin-bottom: 4px; }
+    .stile .sl { font-size: 8.5px; font-weight: 600; color: #dbe6f5; line-height: 1.2; display: block; }
+    .stile .ss { font-size: 7.5px; color: #8fa3c0; display: block; margin-top: 2px; }
+    .stile.on { background: #4f9dff; border-color: #4f9dff; }
+    .stile.on .sl, .stile.on .ss { color: #06121f; }
+    .set-fb {
+      margin-top: 10px; border: 1px solid #3b5a86; border-radius: 13px;
+      color: #4f9dff; font-size: 10.5px; font-weight: 700; text-align: center;
+      padding: 10px 4px; position: relative;
+    }
+    .set-about { margin-top: 12px; display: flex; gap: 10px; align-items: center; position: relative; }
+    .set-about .a-logo {
+      width: 44px; height: 44px; border-radius: 10px; flex: none;
+      background: linear-gradient(150deg, #7fc3ff, #f2b64b);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 800; color: #06121f; text-align: center;
+      line-height: 1.1;
+    }
+    .set-about .a-name { font-size: 11px; font-weight: 700; color: #e8f0f8; }
+    .set-about .a-sub, .set-about .a-ver { font-size: 8.5px; color: #8fa3c0; display: block; }
+
+    /* ---------- big-picture diagram ---------- */
+    .diagram {
+      display: flex; align-items: stretch; gap: 0; flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .node {
+      flex: 1; min-width: 170px;
+      background: #131a26; border: 1px solid #2f4a75; border-radius: 14px;
+      padding: 16px 14px 14px; text-align: center;
+    }
+    .node .device { display: flex; justify-content: center; margin-bottom: 10px; }
+    .node .ntitle { font-weight: 700; color: #fff; font-size: 15px; }
+    .node .ndesc { font-size: 12.5px; color: #9fb3d1; margin-top: 3px; }
+    .link {
+      flex: 0 0 88px; align-self: center; text-align: center; position: relative;
+      padding: 0 4px;
+    }
+    .link .pipe {
+      height: 4px; border-radius: 2px; margin: 18px 0 6px;
+      background: linear-gradient(90deg, #4f9dff, #f5b544, #4f9dff);
+      position: relative;
+    }
+    .link .pipe::before, .link .pipe::after {
+      content: ""; position: absolute; top: -4px;
+      border: 6px solid transparent;
+    }
+    .link .pipe::before { left: -2px; border-right-color: #4f9dff; }
+    .link .pipe::after { right: -2px; border-left-color: #4f9dff; }
+    .link .ltitle { font-size: 12px; font-weight: 700; color: #f5b544; }
+    .link .ldesc { font-size: 11px; color: #8fa3c0; line-height: 1.35; }
+
+    /* little CSS devices */
+    .ic-phone {
+      width: 34px; height: 62px; border-radius: 9px; position: relative;
+      background: linear-gradient(160deg, #1d2942, #131a26);
+      border: 2px solid #3b5a86;
+      box-shadow: 0 4px 14px rgba(0,0,0,.5);
+    }
+    .ic-phone::before {
+      content: ""; position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+      width: 12px; height: 3.5px; border-radius: 2px; background: #05080e;
+    }
+    .ic-phone::after {
+      content: ""; position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+      width: 14px; height: 3px; border-radius: 2px; background: #4f9dff;
+    }
+    .ic-computer { text-align: center; }
+    .ic-screen {
+      width: 78px; height: 50px; border-radius: 7px; margin: 0 auto;
+      background: linear-gradient(160deg, #1d2942, #131a26);
+      border: 2px solid #3b5a86; position: relative;
+      box-shadow: 0 4px 14px rgba(0,0,0,.5);
+    }
+    .ic-screen::after {
+      content: "devin_"; position: absolute; left: 6px; top: 5px;
+      font: 700 8px/1 monospace; color: #4f9dff;
+    }
+    .ic-stand {
+      width: 26px; height: 6px; margin: 0 auto;
+      background: #3b5a86; border-radius: 0 0 3px 3px;
+    }
+    .ic-base {
+      width: 46px; height: 4px; margin: 0 auto;
+      background: #2c4166; border-radius: 2px;
+    }
+
+    /* ---------- realistic phone mockup ---------- */
+    .shot { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+    .iphone {
+      flex: 0 0 262px; position: relative;
+      border-radius: 44px; padding: 11px;
+      background: linear-gradient(160deg, #3a4150, #14181f 55%, #2b3038);
+      box-shadow:
+        0 0 0 2px #0a0d12,
+        0 18px 44px rgba(0,0,0,.65),
+        inset 0 0 0 1px rgba(255,255,255,.06);
+    }
+    .iphone::before, .iphone::after {   /* side buttons */
+      content: ""; position: absolute; right: -3px;
+      width: 3px; border-radius: 2px; background: #2b3038;
+    }
+    .iphone::before { top: 110px; height: 34px; }
+    .iphone::after  { top: 152px; height: 52px; }
+    .iphone .pwr {
+      position: absolute; left: -3px; top: 130px;
+      width: 3px; height: 60px; border-radius: 2px; background: #2b3038;
+    }
+    .screen {
+      border-radius: 34px; overflow: hidden; position: relative;
+      background: #060a12; height: 560px;
+      display: flex; flex-direction: column;
+    }
+    .notch {
+      position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+      width: 86px; height: 24px; border-radius: 13px; background: #000;
+      z-index: 3; box-shadow: 0 0 0 1px #10141c;
+    }
+    .statusbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 22px 0; font-size: 10.5px; font-weight: 600; color: #e7eefc;
+      z-index: 2;
+    }
+    .statusbar .sics { display: flex; gap: 5px; align-items: center; }
+    .bars { display: flex; align-items: flex-end; gap: 1.5px; height: 10px; }
+    .bars i { width: 2.5px; background: #e7eefc; border-radius: 1px; }
+    .bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:6px}
+    .bars i:nth-child(3){height:8px}.bars i:nth-child(4){height:10px}
+    .wifi { width: 13px; height: 10px; }
+    .batt {
+      width: 20px; height: 10px; border: 1.5px solid #e7eefc; border-radius: 3px;
+      position: relative; padding: 1px;
+    }
+    .batt::before { content: ""; display: block; height: 100%; width: 78%;
+      background: #4cd964; border-radius: 1px; }
+    .batt::after { content: ""; position: absolute; right: -4px; top: 2.5px;
+      width: 2px; height: 4px; background: #e7eefc; border-radius: 1px; }
+    /* --- DevChat real-UI replica --- */
+    .dc-brand {
+      text-align: center; padding: 6px 0 2px; font-size: 15px; font-weight: 800;
+      letter-spacing: .06em; background:
+        radial-gradient(140% 260% at 12% 0%, rgba(127,195,255,.30), transparent 60%),
+        radial-gradient(140% 260% at 88% 100%, rgba(217,184,255,.28), transparent 60%),
+        #131a26;
+    }
+    .dc-brand .b-dev {
+      background: linear-gradient(90deg, #dff4ff, #6fd4ff);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .dc-brand .b-chat {
+      background: linear-gradient(90deg, #ffedbe, #f2b64b);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .dc-top {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 8px; background: #131a26; border-bottom: 1px solid #25314a;
+    }
+    .dc-chip {
+      border: 1.5px solid #35d07f; color: #35d07f; border-radius: 20px;
+      font-size: 8.5px; font-weight: 800; padding: 3px 10px; letter-spacing: .03em;
+      position: relative;
+    }
+    .dc-ic {
+      background: #1a2334; border: 1px solid #25314a; border-radius: 16px;
+      color: #dbe6f5; font-size: 8px; padding: 3px 8px;
+    }
+    .dc-ic.chat { display: flex; flex-direction: column; line-height: 1.15;
+      border-radius: 12px; position: relative; }
+    .dc-ic.chat small { color: #8fa3c0; font-size: 6.5px; }
+    .dc-ic.model { color: #35d07f; border-color: #35d07f; margin-left: auto;
+      border-radius: 16px; position: relative; }
+    .dc-ws {
+      background: #131a26; color: #8fa3c0; font-size: 7.5px;
+      padding: 5px 10px 7px; text-align: left;
+      font-family: ui-monospace, Consolas, monospace;
+      border-bottom: 1px solid #1c2637;
+    }
+    .chat-body { flex: 1; padding: 12px 11px 8px; overflow: hidden; position: relative; }
+    .sbar {
+      position: absolute; right: 2px; top: 10px; bottom: 10px; width: 3px;
+      border-radius: 2px; background: rgba(255,255,255,.12);
+    }
+    .sbar::before {
+      content: ""; display: block; position: absolute; top: 62%;
+      width: 100%; height: 30%;
+      border-radius: 2px; background: rgba(255,255,255,.75);
+    }
+    .bub { border-radius: 15px; padding: 7px 10px; margin-bottom: 8px;
+      max-width: 82%; position: relative; font-size: 10.8px; line-height: 1.4; }
+    .bub.u { background: #4f9dff; color: #06121f;
+      margin-left: auto; border-bottom-right-radius: 4px; }
+    .bub.d { background: #1a2334; border: 1px solid #25314a;
+      border-bottom-left-radius: 4px; max-width: 96%; font-size: 10.5px;
+      color: #d5e1f2; }
+    .bub.act {
+      border: 1.5px solid rgba(14,224,94,.55); color: #dbe6f5;
+      width: 52%; max-width: 52%; margin-left: auto; margin-right: auto;
+      background: rgba(19,26,38,.55); font-size: 9px; text-align: center;
+      border-radius: 16px; padding: 6px 8px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.45);
+    }
+    .bub.act .act-t { display: block; font-size: 6.5px; letter-spacing: .08em;
+      text-transform: uppercase; color: #8fa3c0; margin-bottom: 2px; }
+    .bub.act b { color: #4f9dff; }
+    .bub.note2 {
+      background: none; border: none; color: #f5b544; font-size: 9px;
+      font-style: italic; text-align: center; padding: 2px 0; max-width: 100%;
+    }
+    .tag {
+      position: absolute; right: -7px; top: -8px; width: 16px; height: 16px;
+      border-radius: 50%; background: #f5b544; color: #1a1205;
+      font-size: 10px; font-weight: 800; display: flex; align-items: center;
+      justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.5); z-index: 2;
+    }
+    .ph-status {
+      background: rgba(79,157,255,.30); border-top: 1px solid #4f9dff;
+      color: #dbe6f5; font-size: 8.5px; padding: 4px 8px;
+      text-align: center; position: relative;
+    }
+    /* --- real dock --- */
+    .dc-dock { background: #0b0f17; border-top: 1px solid #1c2637; padding: 8px 8px 5px; }
+    .dc-draft { display: flex; gap: 6px; margin-bottom: 7px; align-items: center; }
+    .dc-mini {
+      background: #1a2334; border: 1px solid #25314a; border-radius: 12px;
+      color: #dbe6f5; font-size: 8px; padding: 4px 8px; white-space: nowrap;
+    }
+    .dc-attach {
+      width: 24px; height: 24px; border-radius: 50%; padding: 0; flex: none;
+      display: flex; align-items: center; justify-content: center; font-size: 10px;
+      position: relative;
+    }
+    .dc-input {
+      flex: 1; background: #1a2334; border: 1px solid #25314a; border-radius: 18px;
+      color: #5d7290; font-size: 9px; padding: 6px 11px;
+    }
+    .dc-send {
+      width: 26px; height: 26px; border-radius: 50%; flex: none;
+      background: #4f9dff; color: #06121f; font-size: 12px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .dc-ctl { display: flex; gap: 6px; }
+    .dc-mic {
+      flex: 1.4; display: flex; align-items: center; justify-content: center; gap: 6px;
+      background: #1a2334; border: 1px solid #25314a; color: #dbe6f5;
+      border-radius: 18px; font-size: 9.5px; font-weight: 700; padding: 7px;
+      position: relative;
+    }
+    .dc-sq {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 1px; position: relative;
+      background: #1a2334; border: 1px solid #25314a; color: #dbe6f5;
+      border-radius: 12px; font-size: 7px; padding: 5px 2px; line-height: 1.2;
+    }
+    .dc-sq b { font-size: 9px; }
+    .dc-usage {
+      margin: 5px 0 0 auto; width: fit-content; position: relative;
+      background: #1a2334; border: 1px solid #25314a; border-radius: 10px;
+      color: #8fa3c0; font-size: 7px; padding: 2px 8px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .home-ind {
+      height: 16px; display: flex; align-items: center; justify-content: center;
+      background: #060a12;
+    }
+    .home-ind::before {
+      content: ""; width: 96px; height: 4px; border-radius: 2px; background: #dbe6f5;
+    }
+    .legend { flex: 1; min-width: 250px; }
+    .legend .li { display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; }
+    .legend .n {
+      flex: 0 0 20px; height: 20px; border-radius: 50%; background: #f5b544;
+      color: #1a1205; font-size: 12px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; margin-top: 2px;
+    }
+    .legend .t { font-size: 14px; color: #c8d6ec; }
+    .legend .t b { color: #fff; }
+    /* paperclip with a red "no" slash - attachment not supported */
+    .clip-no { position: relative; display: inline-block; }
+    .clip-no::after {
+      content: ""; position: absolute; left: -3px; right: -3px; top: 50%;
+      height: 2.5px; border-radius: 2px; background: #ff5252;
+      transform: rotate(-45deg); box-shadow: 0 0 3px rgba(0,0,0,.6);
+    }
+
+    @media (max-width: 560px) {
+      .link { flex-basis: 60px; }
+      .link .ltitle { font-size: 10.5px; }
+      .link .ldesc { font-size: 9.5px; }
+      .node { min-width: 120px; padding: 12px 8px 10px; }
+      .node .ndesc { font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+<div class="ver"><!--ver-->START HERE.html · v1.0 · build 130<!--/ver--></div>
+<main>
+  <h1>Deleron DevChat</h1>
+  <div class="sub">Talk to Devin from your phone - you speak or type, Devin answers out loud.
+    A tiny helper app runs on this computer, and your phone reaches it through a secure tunnel (ngrok, or Cloudflare).</div>
+
+  <div class="card" style="border-color:#4f9dff">
+    <b>How to use this page - 3 short parts, in order:</b>
+    <ol class="flow" style="margin-top:8px">
+      <li><a href="#part1"><b>DevChat overview</b> - pictures of the phone app and settings are just below. Skim them so the rest makes sense.</a></li>
+      <li><a href="#part2"><b>Before you start - you'll need</b> - further down: just Python. Then you run the installer and the setup wizard does the rest.</a></li>
+      <li><a href="#part3"><b>Steps 1-2</b> - at the bottom: paste one line, then add it to your phone. That's the actual install.</a></li>
+    </ol>
+    <div class="note" style="margin-top:10px">Setup takes about 10-15 minutes. Scroll through the whole page once - every step below is part of it.</div>
+  </div>
+
+  <hr class="partline">
+  <div class="part" id="part1">
+    <div class="pnum">1</div>
+    <div>
+      <div class="ptitle">DevChat overview</div>
+      <div class="psub">See what it does - the app, the settings, and how your phone reaches this computer.</div>
+    </div>
+  </div>
+
+  <h2>How it works - the big picture</h2>
+  <div class="diagram">
+    <div class="node">
+      <div class="device"><div class="ic-phone"></div></div>
+      <div class="ntitle">Your phone</div>
+      <div class="ndesc"><b>DevChat</b> lives here, right on your home screen.<br>
+        Speak or type - hear the answer.</div>
+    </div>
+    <div class="link">
+      <div class="ltitle">Secure tunnel</div>
+      <div class="pipe"></div>
+      <div class="ldesc">An <b style="color:#f5b544">ngrok</b> tunnel - or <b style="color:#f5b544">Cloudflare</b> - that lets your phone reach your computer from anywhere, with your chats locked to your sign-in</div>
+    </div>
+    <div class="node">
+      <div class="device ic-computer">
+        <div><div class="ic-screen"></div><div class="ic-stand"></div><div class="ic-base"></div></div>
+      </div>
+      <div class="ntitle">This computer</div>
+      <div class="ndesc">A small helper app runs quietly in the background.<br>
+        <b>Devin</b> is the same one you already use - everything stays in sync.</div>
+    </div>
+  </div>
+
+  <h2>What you get</h2>
+  <div class="shot">
+    <div class="iphone">
+      <div class="pwr"></div>
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="sics">
+            <span class="bars"><i></i><i></i><i></i><i></i></span>
+            <svg class="wifi" viewBox="0 0 16 12" fill="none">
+              <path d="M8 10.6a1.4 1.4 0 1 0 0 .01zM4.6 8.4a4.9 4.9 0 0 1 6.8 0L10 9.8a2.9 2.9 0 0 0-4 0zM2 5.8a8.6 8.6 0 0 1 12 0l-1.4 1.4a6.6 6.6 0 0 0-9.2 0z" fill="#e7eefc"/>
+            </svg>
+            <span class="batt"></span>
+          </span>
+        </div>
+        <div class="dc-brand"><span class="b-dev">Dev</span><span class="b-chat">CHAT</span></div>
+        <div class="dc-top">
+          <span class="dc-chip">BYPASS<span class="tag" style="right:-8px">12</span></span>
+          <span class="dc-ic chat">💬1<small>Chat 1</small><span class="tag" style="right:-7px">11</span></span>
+          <span class="dc-ic model">SWE-2 Medium · Free 📎<span class="tag" style="right:-7px">10</span></span>
+          <span class="dc-ic" style="position:relative">⋮<span style="position:absolute;right:-4px;top:-5px;min-width:15px;height:9px;border-radius:50%;background:#ff7a1a;color:#1a1205;font-size:7px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px">1</span><span class="tag" style="right:-7px;top:14px">15</span></span>
+        </div>
+        <div class="dc-ws">📁 my-laptop\my-project</div>
+        <div class="chat-body">
+          <div class="sbar"><span class="tag" style="right:8px;top:70%">16</span></div>
+          <div class="bub u">Refactor the login page and run the tests<span class="tag">1</span></div>
+          <div class="bub act"><span class="act-t">Devin activity</span><b>⚙</b> Devin is working... <span style="background:rgba(79,157,255,.15);color:#4f9dff;border-radius:8px;padding:0 6px;font-size:8.5px">4</span> ▾<span class="tag">2</span></div>
+          <div class="bub note2">⟳ DevChat reconnected - Devin is still working.<span class="tag">3</span></div>
+          <div class="bub d">Done - all 41 tests pass. I also cleaned up the old auth helper...<span class="tag">4</span></div>
+        </div>
+        <div class="ph-status">Devin is working... 38s · last activity 2s ago<span class="tag" style="right:6px">5</span></div>
+        <div class="dc-dock">
+          <div class="dc-draft">
+            <span class="dc-mini dc-attach">📎<span class="tag" style="right:-7px">13</span></span>
+            <span class="dc-input">Type or edit</span>
+            <span class="dc-send">↑<span class="tag" style="right:-6px">14</span></span>
+          </div>
+          <div class="dc-ctl">
+            <span class="dc-mic">🎙 Start listening<span class="tag">6</span></span>
+            <span class="dc-sq"><b>🚫</b>Muted<span class="tag" style="right:2px">7</span></span>
+            <span class="dc-sq"><b>■</b>Stop all<span class="tag" style="right:2px">8</span></span>
+            <span class="dc-sq"><b>⟳</b>Replay<span class="tag" style="right:2px">9</span></span>
+          </div>
+          <div class="dc-usage">D 100% · W 100%<span class="tag" style="right:-6px;top:-9px">17</span></div>
+        </div>
+        <div class="home-ind"></div>
+      </div>
+    </div>
+    <div class="legend">
+      <div class="li"><div class="n">1</div><div class="t"><b>The chat bubbles</b> - your messages (blue) and Devin's replies appear right here as you talk or type.</div></div>
+      <div class="li"><div class="n">2</div><div class="t"><b>Live progress</b> - while Devin works, you can watch each step as it happens. <i>(adjustable via Settings)</i></div></div>
+      <div class="li"><div class="n">3</div><div class="t"><b>Helpful notices</b> - if the connection hiccups, DevChat fixes itself and tells you.</div></div>
+      <div class="li"><div class="n">4</div><div class="t"><b>Devin's answers</b> - it's the same Devin as on this computer, so nothing is ever out of sync.</div></div>
+      <div class="li"><div class="n">5</div><div class="t"><b>What's happening now</b> - how long Devin's been working and whether you're connected. Tap it for the full health check (same as <b>Problem</b> in Settings).</div></div>
+      <div class="li"><div class="n">6</div><div class="t"><b>The microphone</b> - tap it, talk, and your words go straight to Devin. <i>(adjustable via Settings)</i></div></div>
+      <div class="li"><div class="n">7</div><div class="t"><b>Muted</b> - silences the spoken answers. Your chats still update, just quietly.</div></div>
+      <div class="li"><div class="n">8</div><div class="t"><b>Stop all</b> - the panic button. Stops Devin's work and the speaking, in every chat at once.</div></div>
+      <div class="li"><div class="n">9</div><div class="t"><b>Replay</b> - missed what it said? Reads Devin's last answer out loud again.</div></div>
+      <div class="li"><div class="n">10</div><div class="t"><b>The paperclip</b> - next to the model name, this tells you whether the current model can take attachments.
+        <b>📎</b> means yes - you can paste or attach images and files.
+        <b><span class="clip-no">📎</span></b> (paperclip with a red line through it) means that model can't -
+        and the 📎 button at the bottom-left of the screen shows the same red slash,
+        so you know attaching won't work before you try.</div></div>
+      <div class="li"><div class="n">11</div><div class="t"><b>Your chats</b> - tap 💬 up top to see every conversation, jump between them, rename one (✎), close one (✕), or start a <b>＋ New chat</b>.</div></div>
+      <div class="li"><div class="n">12</div><div class="t"><b>Devin's mode</b> - the green chip (BYPASS here). Tap it to pick how Devin works - e.g. full-auto bypass vs. asking before it acts.</div></div>
+      <div class="li"><div class="n">13</div><div class="t"><b>Attach</b> - the 📎 in the bottom-left. Attach photos or files from your phone straight into the chat (screenshots work great).</div></div>
+      <div class="li"><div class="n">14</div><div class="t"><b>Send - and stop</b> - tap ↑ to send. While Devin works, it turns into a ■ stop sign - tap it to stop <b>just this chat</b> (everything else keeps running).</div></div>
+      <div class="li"><div class="n">15</div><div class="t"><b>Settings + unread replies</b> - the ⋮ button opens Settings (text size, bubble look, done chime, scrollbars, send feedback). The little amber number on it counts <b>unread feedback replies</b> - see a 1? A reply is waiting for you inside.</div></div>
+      <div class="li"><div class="n">16</div><div class="t"><b>Scrollbar</b> - a slim bar shows where you are in a long chat; drag it to jump. <i>(adjustable via Settings)</i></div></div>
+      <div class="li"><div class="n">17</div><div class="t"><b>Devin usage</b> - the small numbers at the bottom: how much of your Devin daily / weekly allowance is left. <i>(pick which numbers show via Settings → Usage)</i></div></div>
+    </div>
+  </div>
+
+  <h2>And behind ⋮ - the Settings page</h2>
+  <div class="shot">
+    <div class="iphone">
+      <div class="pwr"></div>
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="sics">
+            <span class="bars"><i></i><i></i><i></i><i></i></span>
+            <svg class="wifi" viewBox="0 0 16 12" fill="none">
+              <path d="M8 10.6a1.4 1.4 0 1 0 0 .01zM4.6 8.4a4.9 4.9 0 0 1 6.8 0L10 9.8a2.9 2.9 0 0 0-4 0zM2 5.8a8.6 8.6 0 0 1 12 0l-1.4 1.4a6.6 6.6 0 0 0-9.2 0z" fill="#e7eefc"/>
+            </svg>
+            <span class="batt"></span>
+          </span>
+        </div>
+        <div class="set-mock">
+          <div class="set-title">SETTINGS<span class="set-x">✕</span></div>
+          <div class="set-grid">
+            <div class="stile"><span class="si">a<span style="font-size:17px">A</span></span><span class="sl">Text size</span><span class="tag" style="right:-5px;top:-7px">21</span></div>
+            <div class="stile"><span class="si">↔</span><span class="sl">Width</span><span class="tag" style="right:-5px;top:-7px">22</span></div>
+            <div class="stile"><span class="si">✦</span><span class="sl">Devin activity</span><span class="tag" style="right:-5px;top:-7px">23</span></div>
+            <div class="stile"><span class="si">🎙</span><span class="sl">Re-mic</span><span class="ss">Off</span><span class="tag" style="right:-5px;top:-7px">24</span></div>
+            <div class="stile"><span class="si">🩺</span><span class="sl">Problem</span><span class="tag" style="right:-5px;top:-7px">25</span></div>
+            <div class="stile"><span class="si">≣</span><span class="sl">Scrollbars</span><span class="tag" style="right:-5px;top:-7px">26</span></div>
+            <div class="stile"><span class="si">◔</span><span class="sl">Usage</span><span class="tag" style="right:-5px;top:-7px">27</span></div>
+            <div class="stile on"><span class="si">🔔</span><span class="sl">Finished chime</span><span class="ss">On</span><span class="tag" style="right:-5px;top:-7px">28</span></div>
+            <div class="stile"><span class="si">🎵</span><span class="sl">Chime sound</span><span class="ss">Blip</span><span class="tag" style="right:-5px;top:-7px">29</span></div>
+          </div>
+          <div class="set-fb">✉&nbsp; Send feedback<span class="tag" style="right:-6px;top:-8px">30</span></div>
+          <div class="set-about">
+            <div class="a-logo">Deleron<br>DevChat</div>
+            <div>
+              <div class="a-name">Deleron DevChat</div>
+              <span class="a-sub">Voice bridge for Devin CLI</span>
+              <span class="a-ver">v142</span>
+            </div>
+            <span class="tag" style="right:-6px;top:-8px">31</span>
+          </div>
+        </div>
+        <div class="home-ind"></div>
+      </div>
+    </div>
+    <div class="legend">
+      <div class="li"><div class="n">21</div><div class="t"><b>Text size</b> - make the chat text bigger or smaller with − / +.</div></div>
+      <div class="li"><div class="n">22</div><div class="t"><b>Width</b> - widen the chat column; past 100% the page can scroll sideways.</div></div>
+      <div class="li"><div class="n">23</div><div class="t"><b>Devin activity</b> - the floating progress bubble: show/hide it, border width, transparency, color, and how long "done" stays up.</div></div>
+      <div class="li"><div class="n">24</div><div class="t"><b>Re-mic</b> - when On, the mic reopens by itself after Devin finishes speaking, so you can keep talking hands-free.</div></div>
+      <div class="li"><div class="n">25</div><div class="t"><b>Problem</b> - the doctor. Checks the connection and Devin's health, shows a live log, and offers fixes (Re-check, Log in again).</div></div>
+      <div class="li"><div class="n">26</div><div class="t"><b>Scrollbars</b> - always-on or auto-dim, how fast they fade, how dim, width, and color.</div></div>
+      <div class="li"><div class="n">27</div><div class="t"><b>Usage</b> - Devin's usage/quota info, and picks which numbers show in the corner of the chat screen.</div></div>
+      <div class="li"><div class="n">28</div><div class="t"><b>Finished chime</b> - a sound plays when Devin finishes (shown On - blue tile means it's enabled). Tap to toggle.</div></div>
+      <div class="li"><div class="n">29</div><div class="t"><b>Chime sound</b> - pick which sound the finished chime makes; tap one to hear it, Save keeps it.</div></div>
+      <div class="li"><div class="n">30</div><div class="t"><b>Send feedback</b> - tell us something's broken or confusing. Opens a ticket, and you can view previous tickets and reply in the thread. Replies badge the ⋮ button outside (that's the little number from item 15).</div></div>
+      <div class="li"><div class="n">31</div><div class="t"><b>Version</b> - which DevChat build you're running. Handy when we ask "what version are you on?"</div></div>
+    </div>
+  </div>
+
+  <hr class="partline">
+  <div class="part" id="part2">
+    <div class="pnum">2</div>
+    <div>
+      <div class="ptitle">Before you start - you'll need</div>
+      <div class="psub">Just Python - that's the only manual install. The installer checks it first, then the setup wizard handles Devin and the tunnel.</div>
+    </div>
+  </div>
+
+  <h2>Before you start - you'll need</h2>
+  <div class="card req"><ul style="margin:0;padding-left:20px">
+    <li><b>Python</b> (version 3.10 or newer) - free from <a href="https://www.python.org/downloads/">python.org/downloads</a>.
+      This is the only thing you install yourself.</li>
+    <li><b>That's it.</b> Now run the installer (Part 3 below). The first thing it does is
+      check Python is there - if it isn't, it stops right away and tells you, so nothing
+      gets half-installed. When it finishes it opens the <b>setup wizard</b>, which
+      handles everything else for you.</li>
+  </ul></div>
+
+  <h2>The setup wizard - it opens by itself after the installer</h2>
+  <div class="card">No commands, no terminal - a page opens in your browser with a button
+    for each thing that's missing:
+    <ol class="flow" style="margin-top:8px">
+      <li><b>Install Devin</b> - one click installs the Devin app on this computer
+        (Windows and Mac both), then one more click opens sign-in for you -
+        sign in once in the window that pops up.</li>
+      <li><b>Connect ngrok</b> - this is how your phone reaches the computer securely.
+        Make a free account at
+        <a href="https://dashboard.ngrok.com/signup">dashboard.ngrok.com/signup</a>, copy your
+        <a href="https://dashboard.ngrok.com/get-started/your-authtoken">authtoken</a>, and
+        paste it into the wizard. It installs ngrok, saves the token, and makes the
+        tunnel start itself every time you log in. The free plan gives you one
+        permanent address - your phone link never changes.</li>
+      <li><b>Optional password</b> - you can set a username/password lock on your tunnel
+        address right there.</li>
+      <li><b>Your phone link</b> - the wizard shows the final address to open on your phone.</li>
+    </ol>
+    <div class="note" style="margin-top:10px">Already have Devin or ngrok installed? The wizard
+      detects that and skips straight to wiring them up.</div>
+  </div>
+
+  <h2>How your phone connects - two options, the wizard walks you through</h2>
+  <div class="os-row">
+    <div class="os" style="border-color:#4f9dff">
+      <div class="osname"><b style="color:#f5b544">ngrok</b> - the easy one, pick this</div>
+      Free account, free permanent address. The wizard does all the setup -
+      you just paste in a token it asks for.
+    </div>
+    <div class="os">
+      <div class="osname"><b style="color:#f5b544">Cloudflare Tunnel</b> - only if you own a website domain</div>
+      For people who already have a domain on Cloudflare and want the link on
+      their own address - like <code>devchat.yourname.com</code>.
+      <b>If that doesn't sound like you, pick ngrok.</b>
+    </div>
+  </div>
+
+  <hr class="partline">
+  <div class="part" id="part3">
+    <div class="pnum">3</div>
+    <div>
+      <div class="ptitle">Install it - steps 1-2</div>
+      <div class="psub">The actual install: paste one line, then add DevChat to your phone.</div>
+    </div>
+  </div>
+
+  <h2>Step 1 - paste your one-liner</h2>
+  <div class="card">One paste does everything - it fetches DevChat, installs it, and opens
+    the setup wizard. Pick your system:</div>
+  <div class="os-row">
+    <div class="os">
+      <div class="osname">Windows</div>
+      Press the <b>Win key</b>, type <code>powershell</code>, press <b>Enter</b> -
+      then click Copy, paste into PowerShell with <b>Ctrl + V</b> (or right-click),
+      press <b>Enter</b>:
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;background:#0b0f17;border:1px solid #25314a;border-radius:8px;padding:8px 10px">
+        <code id="wincmd" style="font-size:11.5px;word-break:break-all;flex:1">irm https://github.com/mgrove99/devchat/releases/download/v1.0/DevChat-1.0.zip -OutFile DevChat.zip; Expand-Archive DevChat.zip DevChat; & "DevChat\Install DevChat.cmd"</code>
+        <button onclick="navigator.clipboard.writeText(document.getElementById('wincmd').textContent);this.textContent='Copied!'" style="flex:none;cursor:pointer;background:#4f9dff;color:#06121f;border:none;border-radius:6px;padding:5px 12px;font-weight:700">Copy</button>
+      </div>
+      <div class="note" style="margin-top:8px">That one paste fetches and installs
+        everything - just watch it run.</div>
+    </div>
+    <div class="os">
+      <div class="osname">Mac</div>
+      Press <b>Cmd + Space</b>, type <code>terminal</code>, press <b>Enter</b> -
+      then click Copy, paste into Terminal with <b>Cmd + V</b>, press <b>Enter</b>:
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;background:#0b0f17;border:1px solid #25314a;border-radius:8px;padding:8px 10px">
+        <code id="maccmd" style="font-size:11.5px;word-break:break-all;flex:1">curl -L https://github.com/mgrove99/devchat/releases/download/v1.0/DevChat-1.0.zip -o DevChat.zip && unzip DevChat.zip -d DevChat && bash DevChat/devchat/install.sh</code>
+        <button onclick="navigator.clipboard.writeText(document.getElementById('maccmd').textContent);this.textContent='Copied!'" style="flex:none;cursor:pointer;background:#4f9dff;color:#06121f;border:none;border-radius:6px;padding:5px 12px;font-weight:700">Copy</button>
+      </div>
+      <div class="note" style="margin-top:8px">That one paste fetches and installs
+        everything - no security prompts, just watch it run.</div>
+    </div>
+  </div>
+
+  <h2>What the installer does for you</h2>
+  <div class="card"><ol class="flow">
+    <li>Makes sure Python is installed - if it's missing, it stops and tells you exactly what to fix.</li>
+    <li>Sets up everything the app needs, in its own private space - it won't touch anything else on your computer.</li>
+    <li>Turns DevChat on every time you log in - no windows, no effort, it's just always there.</li>
+    <li>Opens the <b>setup wizard</b> in your browser - it installs Devin if needed, connects your tunnel (ngrok or Cloudflare), and gives you the phone link.</li>
+  </ol></div>
+
+  <h2>Step 2 - on your phone</h2>
+  <div class="card">Open the link the setup page gives you, tap "Add to Home Screen"
+    when your phone offers it, pick what you want to work on - and you're done.
+    DevChat is now an icon on your phone like any other app.<br><br>
+    <b>Heads up:</b> this is for <b>Android</b> phones - iPhone owners already
+    have the official Devin app, so they don't need this.</div>
+
+  <div class="note">
+    Changed your mind later? Removing it is one command.<br>
+    Windows: <code>Unregister-ScheduledTask -TaskName DevChatBridge,DevChatTunnel</code><br>
+    Mac: <code>launchctl unload ~/Library/LaunchAgents/com.deleron.devchat.plist</code>
+  </div>
+</main>
+</body>
+</html>
