@@ -1,4 +1,4 @@
-# Regenerates the PWA icons (dark tile + blue mic). Safe to re-run.
+﻿# Regenerates the PWA icons (dark tile + blue mic). Safe to re-run.
 Add-Type -AssemblyName System.Drawing
 
 function Make-Icon($size, $path) {

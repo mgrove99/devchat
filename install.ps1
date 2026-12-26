@@ -1,4 +1,4 @@
-# DevChat installer — run via "Install DevChat.cmd" at the zip root.
+﻿# DevChat installer — run via "Install DevChat.cmd" at the zip root.
 # Flow: Python >=3.10 -> venv+deps -> devin CLI check -> signed-in check ->
 #       tunnel choice -> 2 scheduled tasks -> open the /setup wizard.
 # Lives INSIDE the devchat\ folder, so $PSScriptRoot is the app dir.

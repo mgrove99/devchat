@@ -1,4 +1,4 @@
-# Restarts the Devin Voice Bridge.
+﻿# Restarts the Devin Voice Bridge.
 #
 # Stop order:
 #   1. POST /api/shutdown - HTTP needs no process-kill rights, so it works

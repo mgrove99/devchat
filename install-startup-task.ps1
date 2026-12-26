@@ -1,4 +1,4 @@
-# Registers a logon Scheduled Task so the bridge starts at boot, no window.
+﻿# Registers a logon Scheduled Task so the bridge starts at boot, no window.
 # Principal must be DOMAIN\user (bare usernames fail SID mapping on this box).
 # Logs to install-task.log so failures are never invisible.
 # Remove later with:  Unregister-ScheduledTask -TaskName DevinVoiceBridge

@@ -1,4 +1,4 @@
-# Stops the bridge by finding whoever owns port 8765.
+﻿# Stops the bridge by finding whoever owns port 8765.
 $conn = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($conn) {
     Stop-Process -Id $conn.OwningProcess -Force

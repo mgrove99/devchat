@@ -1,4 +1,4 @@
-# Build the DevChat distribution zip.
+﻿# Build the DevChat distribution zip.
 # Layout inside the zip:
 #   START HERE.html
 #   Install DevChat.cmd
