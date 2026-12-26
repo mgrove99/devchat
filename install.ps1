@@ -95,6 +95,14 @@ while (-not $tunnel) {
 }
 if ($tunnel -eq "none") {
     Warn "Local-only: your phone can only reach DevChat on the SAME Wi-Fi as this PC."
+    # Default bind is 127.0.0.1 — the phone can't reach that even on LAN.
+    # A user env var makes the bridge task listen on all interfaces.
+    [Environment]::SetEnvironmentVariable("DEVIN_BRIDGE_HOST", "0.0.0.0", "User")
+    $env:DEVIN_BRIDGE_HOST = "0.0.0.0"
+    $lan = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' } |
+            Select-Object -First 1).IPAddress
+    if ($lan) { Write-Host "  On Wi-Fi, open this on your phone: http://${lan}:$port" -ForegroundColor Cyan }
     Warn "To add a tunnel later, re-run Install DevChat.cmd — it won't hurt anything."
 }
 @{ tunnel = $tunnel } | ConvertTo-Json | Set-Content -Path (Join-Path $appDir "setup.json") -Encoding utf8
@@ -157,7 +165,11 @@ if ($tunnel -eq "ngrok") {
             }
         }
         if (-not $hasToken) {
-            Write-Host "  ngrok needs an authtoken — get it from dashboard.ngrok.com -> Your Authtoken" -ForegroundColor Yellow
+            # Open the token page in their browser — nobody should have to
+            # type a URL out of a console window.
+            Write-Host "  ngrok needs an authtoken — opening your Authtoken page in the browser" -ForegroundColor Yellow
+            Write-Host "  (sign up/log in if asked, copy the token, paste it below)" -ForegroundColor Yellow
+            try { Start-Process "https://dashboard.ngrok.com/get-started/your-authtoken" } catch {}
             $tok = Read-Host "  Paste authtoken (or Enter to set it later)"
             if ($tok.Trim()) {
                 & $ngrok config add-authtoken $tok.Trim()
