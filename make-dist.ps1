@@ -45,7 +45,27 @@ Copy-Item (Join-Path $dist "Install DevChat.sh")     (Join-Path $stage "Install 
 Copy-Item (Join-Path $dist "Install DevChat.command") (Join-Path $stage "Install DevChat.command")
 
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force
+# Compress-Archive drops Unix permission bits, which would make the .command
+# non-executable on macOS — build the zip with Python so exec bits survive.
+$env:DEVCHAT_STAGE = $stage
+$env:DEVCHAT_ZIP = $zip
+python -c @"
+import os, zipfile
+stage, zpath = os.environ['DEVCHAT_STAGE'], os.environ['DEVCHAT_ZIP']
+with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
+    for base, _, files in os.walk(stage):
+        for f in files:
+            p = os.path.join(base, f)
+            arc = os.path.relpath(p, stage)
+            info = zipfile.ZipInfo.from_file(p, arc)
+            if f.lower().endswith(('.command', '.sh')):
+                info.external_attr = (0o755 & 0xFFFF) << 16
+            else:
+                info.external_attr = (0o644 & 0xFFFF) << 16
+            with open(p, 'rb') as fh:
+                z.writestr(info, fh.read(), zipfile.ZIP_DEFLATED)
+"@
+if ($LASTEXITCODE -ne 0) { throw "python zip build failed" }
 Remove-Item $stage -Recurse -Force
 
 $size = "{0:N0} KB" -f ((Get-Item $zip).Length / 1KB)
