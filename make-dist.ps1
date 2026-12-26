@@ -41,7 +41,6 @@ $guide = Join-Path $stage "START HERE.html"
     "<!--ver-->START HERE.html · v$productVersion · build $build<!--/ver-->" |
     Set-Content $guide -Encoding utf8
 Copy-Item (Join-Path $dist "Install DevChat.cmd")    (Join-Path $stage "Install DevChat.cmd")
-Copy-Item (Join-Path $dist "Install DevChat.sh")     (Join-Path $stage "Install DevChat.sh")
 Copy-Item (Join-Path $dist "Install DevChat.command") (Join-Path $stage "Install DevChat.command")
 
 if (Test-Path $zip) { Remove-Item $zip -Force }
