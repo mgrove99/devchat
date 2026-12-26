@@ -79,12 +79,23 @@ Write-Host "  How should your phone reach this PC when you're off Wi-Fi?"
 Write-Host "    [1] ngrok             (fixed domain, needs authtoken)"
 Write-Host "    [2] Cloudflare Tunnel (free quick tunnel, needs cloudflared)"
 Write-Host "    [3] Skip              (local network only)"
-$tunnelChoice = Read-Host "  Choice [$default]"
-$tunnel = switch ($tunnelChoice) {
-    ""     { switch ($default) { "1" { "ngrok" } "2" { "cloudflare" } default { "none" } } }
-    "1"    { "ngrok" }
-    "2"    { "cloudflare" }
-    default { "none" }
+$tunnel = $null
+while (-not $tunnel) {
+    $tunnelChoice = Read-Host "  Choice [$default]"
+    $tunnel = switch ($tunnelChoice) {
+        ""  { switch ($default) { "1" { "ngrok" } "2" { "cloudflare" } default { "none" } } }
+        "1" { "ngrok" }
+        "2" { "cloudflare" }
+        "3" { "none" }
+        default {
+            Write-Host "  '$tunnelChoice' isn't a choice — pick 1, 2, or 3." -ForegroundColor Yellow
+            $null
+        }
+    }
+}
+if ($tunnel -eq "none") {
+    Warn "Local-only: your phone can only reach DevChat on the SAME Wi-Fi as this PC."
+    Warn "To add a tunnel later, re-run Install DevChat.cmd — it won't hurt anything."
 }
 @{ tunnel = $tunnel } | ConvertTo-Json | Set-Content -Path (Join-Path $appDir "setup.json") -Encoding utf8
 Ok "Tunnel: $tunnel"
