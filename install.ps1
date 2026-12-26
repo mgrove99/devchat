@@ -68,12 +68,24 @@ else {
 }
 
 Step "Tunnel"
+# Default to a tunnel tool that's already installed — Skip is only the
+# fallback when neither exists (the only choice that can't fail).
+$haveNgrok = [bool](Get-Command ngrok -ErrorAction SilentlyContinue) -or
+             (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\ngrok.exe"))
+$haveCf    = [bool](Get-Command cloudflared -ErrorAction SilentlyContinue) -or
+             (Test-Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\cloudflared.exe"))
+$default = if ($haveNgrok) { "1" } elseif ($haveCf) { "2" } else { "3" }
 Write-Host "  How should your phone reach this PC when you're off Wi-Fi?"
 Write-Host "    [1] ngrok             (fixed domain, needs authtoken)"
 Write-Host "    [2] Cloudflare Tunnel (free quick tunnel, needs cloudflared)"
 Write-Host "    [3] Skip              (local network only)"
-$tunnelChoice = Read-Host "  Choice [3]"
-$tunnel = switch ($tunnelChoice) { "1" { "ngrok" } "2" { "cloudflare" } default { "none" } }
+$tunnelChoice = Read-Host "  Choice [$default]"
+$tunnel = switch ($tunnelChoice) {
+    ""     { switch ($default) { "1" { "ngrok" } "2" { "cloudflare" } default { "none" } } }
+    "1"    { "ngrok" }
+    "2"    { "cloudflare" }
+    default { "none" }
+}
 @{ tunnel = $tunnel } | ConvertTo-Json | Set-Content -Path (Join-Path $appDir "setup.json") -Encoding utf8
 Ok "Tunnel: $tunnel"
 
