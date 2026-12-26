@@ -1198,18 +1198,305 @@ def setup_page():
     return FileResponse(os.path.join(STATIC, "setup.html"))
 
 
+# --- environment detection for the guided setup ---
+
+def _devin_exe():
+    found = shutil.which("devin")
+    if found:
+        return found
+    if os.name == "nt":
+        cand = os.path.join(os.environ.get("LOCALAPPDATA", ""),
+                            r"Programs\Devin\resources\app\extensions\windsurf\devin\bin\devin.exe")
+        if os.path.exists(cand):
+            return cand
+    return ""
+
+
+def _devin_credentials():
+    if os.name == "nt":
+        return os.path.join(os.environ.get("APPDATA", ""), "devin", "credentials.toml")
+    return os.path.expanduser("~/.config/devin/credentials.toml")
+
+
+def _devin_signed_in():
+    try:
+        return os.path.getsize(_devin_credentials()) > 0
+    except OSError:
+        return False
+
+
+def _ngrok_exe():
+    found = shutil.which("ngrok")
+    if found:
+        return found
+    if os.name == "nt":
+        cand = os.path.join(os.environ.get("LOCALAPPDATA", ""),
+                            r"Microsoft\WinGet\Links\ngrok.exe")
+        if os.path.exists(cand):
+            return cand
+    for cand in (os.path.expanduser("~/.local/bin/ngrok"),
+                 "/usr/local/bin/ngrok", "/opt/homebrew/bin/ngrok"):
+        if os.path.exists(cand):
+            return cand
+    return ""
+
+
+def _ngrok_configs():
+    if os.name == "nt":
+        return [os.path.expanduser(r"~\.ngrok2\ngrok.yml"),
+                os.path.join(os.environ.get("LOCALAPPDATA", ""), r"ngrok\ngrok.yml")]
+    return [os.path.expanduser("~/.ngrok2/ngrok.yml"),
+            os.path.expanduser("~/.config/ngrok/ngrok.yml"),
+            os.path.expanduser("~/Library/Application Support/ngrok/ngrok.yml")]
+
+
+def _ngrok_authed():
+    for cfg in _ngrok_configs():
+        try:
+            if "authtoken" in open(cfg, encoding="utf-8", errors="ignore").read():
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def _ngrok_public_url():
+    """Ask the local ngrok agent API what it's serving — None when the
+    agent isn't running."""
+    try:
+        import urllib.request
+        with urllib.request.urlopen("http://127.0.0.1:4040/api/tunnels", timeout=2) as r:
+            for t in json.loads(r.read().decode()).get("tunnels", []):
+                if t.get("public_url", "").startswith("https://"):
+                    return t["public_url"]
+    except Exception:
+        pass
+    return None
+
+
+def _env_status():
+    return {
+        "os": "windows" if os.name == "nt" else ("mac" if sys.platform == "darwin" else "linux"),
+        "devin_installed": bool(_devin_exe()),
+        "devin_signed_in": _devin_signed_in(),
+        "ngrok_installed": bool(_ngrok_exe()),
+        "ngrok_authed": _ngrok_authed(),
+        "ngrok_url": _ngrok_public_url(),
+        "cloudflared_installed": bool(shutil.which("cloudflared")),
+    }
+
+
 @app.get("/api/setup")
 def api_setup_get():
     st = _setup_state()
     return {
         "tunnel": st.get("tunnel") or "none",
         "ngrok_token_set": bool(st.get("ngrok_token")),
+        "ngrok_domain": st.get("ngrok_domain") or "",
         "auth_set": os.path.exists(AUTH_POLICY_FILE),
         "install_id": devportal.install_id(),
         "feedback_configured": devportal.configured(),
         "version": _release_version(),
         "port": int(os.environ.get("DEVIN_BRIDGE_PORT", "8765")),
+        "env": _env_status(),
     }
+
+
+# --- guided setup actions (install devin / wire the tunnel) ---
+
+_SETUP_JOBS = {}
+
+
+def _setup_job_start(name, fn):
+    jid = uuid.uuid4().hex[:10]
+    _SETUP_JOBS[jid] = {"name": name, "done": False, "ok": False, "log": []}
+
+    def run():
+        job = _SETUP_JOBS[jid]
+        try:
+            job["ok"] = bool(fn(job["log"]))
+        except Exception as exc:
+            job["log"].append("error: " + str(exc)[:300])
+            job["ok"] = False
+        job["done"] = True
+
+    threading.Thread(target=run, daemon=True).start()
+    return jid
+
+
+def _job_run(log, cmd, timeout=300, **kw):
+    log.append("$ " + (cmd if isinstance(cmd, str) else " ".join(cmd)))
+    shell = isinstance(cmd, str)
+    if os.name == "nt":
+        kw.setdefault("creationflags", subprocess.CREATE_NO_WINDOW)
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                       shell=shell, **kw)
+    out = ((p.stdout or "") + (p.stderr or "")).strip()
+    if out:
+        log.append(out[-1500:])
+    return p.returncode == 0
+
+
+def _act_install_devin(log):
+    if _devin_exe():
+        log.append("devin already installed")
+        return True
+    if os.name == "nt":
+        ok = _job_run(log, ["powershell", "-NoProfile", "-Command",
+                            "irm https://static.devin.ai/cli/setup.ps1 | iex"], timeout=600)
+    else:
+        ok = _job_run(log, "curl -fsSL https://cli.devin.ai/install.sh | bash", timeout=600)
+    if ok and not _devin_exe():
+        log.append("installer finished — 'devin' may need a new shell to appear on PATH")
+    return ok
+
+
+def _ngrok_download_url():
+    import platform
+    arch = platform.machine().lower()
+    arm = arch in ("arm64", "aarch64")
+    if sys.platform == "darwin":
+        return ("https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-darwin-arm64.zip" if arm
+                else "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-darwin-amd64.zip")
+    if os.name == "nt":
+        return ("https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-windows-arm64.zip" if arm
+                else "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-windows-amd64.zip")
+    return ("https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-arm64.zip" if arm
+            else "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.zip")
+
+
+def _install_ngrok(log):
+    ngrok = _ngrok_exe()
+    if ngrok:
+        return ngrok
+    if os.name == "nt" and shutil.which("winget"):
+        _job_run(log, ["winget", "install", "--id", "Ngrok.ngrok", "-e",
+                       "--accept-source-agreements", "--accept-package-agreements"], timeout=600)
+        return _ngrok_exe()
+    if shutil.which("brew"):
+        _job_run(log, ["brew", "install", "ngrok"], timeout=600)
+        return _ngrok_exe()
+    # manual zip install into ~/.local/bin (mac/linux) or %LOCALAPPDATA%\ngrok (win)
+    dest_dir = (os.path.join(os.environ.get("LOCALAPPDATA", ""), "ngrok") if os.name == "nt"
+                else os.path.expanduser("~/.local/bin"))
+    os.makedirs(dest_dir, exist_ok=True)
+    zip_path = os.path.join(dest_dir, "ngrok.zip")
+    if not _job_run(log, ["curl", "-fsSL", "-o", zip_path, _ngrok_download_url()], timeout=300):
+        return ""
+    import zipfile
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            z.extractall(dest_dir)
+    except Exception as exc:
+        log.append("unzip failed: " + str(exc)[:200])
+        return ""
+    os.remove(zip_path)
+    exe = os.path.join(dest_dir, "ngrok.exe" if os.name == "nt" else "ngrok")
+    if os.name != "nt":
+        os.chmod(exe, 0o755)
+    return exe if os.path.exists(exe) else ""
+
+
+def _register_tunnel_autostart(log, ngrok, domain):
+    port = int(os.environ.get("DEVIN_BRIDGE_PORT", "8765"))
+    args = ["http"] + (["--url=" + domain] if domain else []) + [str(port)]
+    if os.name == "nt":
+        cmdline = '"{}" {}'.format(ngrok, " ".join(args))
+        ok = _job_run(log, ["schtasks", "/Create", "/TN", "DevChatTunnel", "/SC", "ONLOGON",
+                            "/F", "/TR", cmdline])
+        if ok:
+            _job_run(log, ["schtasks", "/Run", "/TN", "DevChatTunnel"], timeout=30)
+        return ok
+    plist_dir = os.path.expanduser("~/Library/LaunchAgents")
+    os.makedirs(plist_dir, exist_ok=True)
+    plist = os.path.join(plist_dir, "com.deleron.devchat-tunnel.plist")
+    argxml = "".join("    <string>{}</string>\n".format(a) for a in [ngrok] + args)
+    body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+            '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+            '<plist version="1.0">\n<dict>\n'
+            '  <key>Label</key><string>com.deleron.devchat-tunnel</string>\n'
+            '  <key>ProgramArguments</key>\n  <array>\n' + argxml + '  </array>\n'
+            '  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n'
+            '  <key>StandardOutPath</key><string>' + os.path.join(_HERE, "tunnel.log") + '</string>\n'
+            '  <key>StandardErrorPath</key><string>' + os.path.join(_HERE, "tunnel.log") + '</string>\n'
+            '</dict>\n</plist>\n')
+    try:
+        with open(plist, "w", encoding="utf-8") as fh:
+            fh.write(body)
+    except OSError as exc:
+        log.append("plist write failed: " + str(exc)[:200])
+        return False
+    subprocess.run(["launchctl", "unload", plist], capture_output=True)
+    return _job_run(log, ["launchctl", "load", plist], timeout=30)
+
+
+def _act_setup_ngrok(log, token, domain):
+    ngrok = _ngrok_exe() or _install_ngrok(log)
+    if not ngrok:
+        log.append("couldn't install ngrok automatically")
+        return False
+    log.append("ngrok: " + ngrok)
+    if token:
+        if not _job_run(log, [ngrok, "config", "add-authtoken", token], timeout=30):
+            return False
+    elif not _ngrok_authed():
+        log.append("no authtoken given and none saved")
+        return False
+    st = _setup_state()
+    st["tunnel"] = "ngrok"
+    if token:
+        st["ngrok_token"] = token
+    if domain:
+        st["ngrok_domain"] = domain
+    with open(SETUP_FILE, "w", encoding="utf-8") as fh:
+        json.dump(st, fh, indent=2)
+    if not _register_tunnel_autostart(log, ngrok, domain):
+        return False
+    import time
+    for _ in range(15):
+        url = _ngrok_public_url()
+        if url:
+            log.append("tunnel live: " + url)
+            return True
+        time.sleep(1)
+    log.append("tunnel started but no public URL yet — check it in a moment")
+    return True
+
+
+class SetupActionBody(BaseModel):
+    action: str
+    ngrokToken: str = ""
+    ngrokDomain: str = ""
+
+
+@app.post("/api/setup/action")
+def api_setup_action(body: SetupActionBody, request: Request):
+    # These actions install software and register auto-start entries —
+    # localhost only, never reachable through the public tunnel.
+    if request.client and request.client.host not in ("127.0.0.1", "::1"):
+        return JSONResponse({"ok": False, "error": "local only"}, status_code=403)
+    if body.action == "install_devin":
+        jid = _setup_job_start("install_devin",
+                               lambda log: _act_install_devin(log))
+    elif body.action == "setup_ngrok":
+        jid = _setup_job_start("setup_ngrok",
+                               lambda log: _act_setup_ngrok(log, body.ngrokToken.strip(),
+                                                            body.ngrokDomain.strip()))
+    else:
+        return JSONResponse({"ok": False, "error": "unknown action"}, status_code=400)
+    return {"ok": True, "job": jid}
+
+
+@app.get("/api/setup/job/{jid}")
+def api_setup_job(jid: str, request: Request):
+    if request.client and request.client.host not in ("127.0.0.1", "::1"):
+        return JSONResponse({"ok": False, "error": "local only"}, status_code=403)
+    job = _SETUP_JOBS.get(jid)
+    if not job:
+        return JSONResponse({"ok": False, "error": "no such job"}, status_code=404)
+    return {"ok": True, "done": job["done"], "success": job["ok"],
+            "log": job["log"][-12:], "env": _env_status() if job["done"] else None}
 
 
 @app.post("/api/setup")

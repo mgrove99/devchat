@@ -34,9 +34,8 @@ step "Devin CLI"
 if command -v devin >/dev/null 2>&1; then
   ok "devin found: $(command -v devin)"
 else
-  warn "The Devin CLI isn't installed or signed in."
-  warn "Install Devin from https://devin.ai, sign in once, then re-run this installer."
-  exit 1
+  warn "The Devin CLI isn't installed or signed in yet."
+  warn "No problem — the setup wizard that opens next can install it for you."
 fi
 
 step "Auto-start at login (launchd)"
@@ -66,9 +65,8 @@ launchctl load "$PLIST"
 ok "Bridge registered and started on port $PORT"
 
 step "Phone access (tunnel)"
-warn "To reach the bridge from your phone you'll want a tunnel."
-warn "If you have ngrok:  ngrok http $PORT"
-warn "You can also set this up in the wizard that opens next."
+warn "The setup wizard can install and auto-start ngrok for you —"
+warn "have your ngrok authtoken handy (dashboard.ngrok.com → Your Authtoken)."
 
 read -r -p "Press Enter to open the setup wizard... " _
 open "http://127.0.0.1:$PORT/setup" 2>/dev/null \

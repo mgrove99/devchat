@@ -56,7 +56,8 @@ if (-not $devinExe) {
 if ($devinExe) { Ok "devin CLI: $devinExe" }
 else {
     Warn "devin CLI not found on PATH or in the default install location."
-    Warn "Install Devin and sign in, or set DEVIN_EXE before starting the bridge."
+    Warn "Install it with:  irm https://static.devin.ai/cli/setup.ps1 | iex"
+    Warn "(not the devin.ai web app — that's the cloud product), or set DEVIN_EXE."
 }
 
 Step "Devin sign-in"

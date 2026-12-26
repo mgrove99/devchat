@@ -366,6 +366,16 @@
   <div class="sub">Talk to Devin from your phone — you speak or type, Devin answers out loud.
     A tiny helper app runs on this computer, and your phone reaches it through a secure tunnel (ngrok, or Cloudflare).</div>
 
+  <div class="card" style="border-color:#4f9dff">
+    <b>How to use this page — 3 short parts, in order:</b>
+    <ol class="flow" style="margin-top:8px">
+      <li><b>See what DevChat does</b> — pictures of the phone app and settings are just below. Skim them so the rest makes sense.</li>
+      <li><b>Before you start — you'll need</b> — further down: a short checklist (Python, Devin, one tunnel) to handle first.</li>
+      <li><b>Steps 1–3</b> — at the bottom: unzip, run the installer, add it to your phone. That's the actual install.</li>
+    </ol>
+    <div class="note" style="margin-top:10px">Setup takes about 10–15 minutes. Scroll through the whole page once — every step below is part of it.</div>
+  </div>
+
   <h2>How it works — the big picture</h2>
   <div class="diagram">
     <div class="node">
@@ -524,9 +534,17 @@
   <h2>Before you start — you'll need</h2>
   <div class="card req"><ul style="margin:0;padding-left:20px">
     <li><b>Python</b> (version 3.10 or newer) — free from <a href="https://www.python.org/downloads/">python.org/downloads</a></li>
-    <li><b>Devin, already set up on this computer</b> — if you haven't yet, get it from
-      <a href="https://devin.ai">devin.ai</a>, open it once, and sign in.
-      Don't worry — the installer checks this and tells you if anything's missing.</li>
+    <li><b>The Devin command-line app, installed and signed in on this computer</b>.
+      Heads up: <a href="https://devin.ai">devin.ai</a> takes you to the <i>cloud</i> version
+      in your browser — that's a different product, and it's fine to ignore anything it
+      says about snapshots or cloning. What you need is the local app. One line in a
+      terminal does it, then sign in the first time it opens:
+      <br><b>Mac:</b> <code>curl -fsSL https://cli.devin.ai/install.sh | bash</code>
+      <br><b>Windows:</b> <code>irm https://static.devin.ai/cli/setup.ps1 | iex</code>
+      <br>(In PowerShell — if it complains about policy, run
+      <code>Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned</code> first.)
+      <br>After it finishes, restart the terminal, type <code>devin</code>, and sign in
+      when it asks. Don't worry — the installer checks this and tells you if anything's missing.</li>
     <li><b>One secure tunnel</b> — pick ONE of the two below and set it up
       <b>before</b> running the installer (~5 minutes). The installer will
       find whichever you chose and finish the wiring for you.</li>

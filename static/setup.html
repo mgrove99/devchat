@@ -53,14 +53,29 @@
   <div class="sub">Bridge is running <span id="ver" class="pill ok"></span></div>
 
   <div class="card">
-    <h2>1 · Tunnel</h2>
+    <h2>0 · Devin on this computer <span id="devinPill" class="pill off">checking…</span></h2>
+    <div class="hint">DevChat talks to the Devin command-line app installed on this machine.</div>
+    <div id="devinHint" class="hint"></div>
+    <button id="devinBtn" class="hidden">Install Devin for me</button>
+    <div id="devinMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>1 · Tunnel <span id="tunnelPill" class="pill off"></span></h2>
     <div class="hint">How your phone reaches this bridge when you're away from Wi-Fi.</div>
     <label class="opt"><input type="radio" name="tunnel" value="ngrok" /> ngrok — fixed domain, simplest</label>
     <label class="opt"><input type="radio" name="tunnel" value="cloudflare" /> Cloudflare Tunnel — free, needs cloudflared</label>
     <label class="opt"><input type="radio" name="tunnel" value="none" /> Skip — local network only for now</label>
     <div id="ngrokBox" class="hidden">
-      <div class="hint">Paste your ngrok authtoken (from the ngrok dashboard → Your Authtoken).</div>
+      <div class="hint">Paste your ngrok authtoken — find it at
+        <b>dashboard.ngrok.com → Your Authtoken</b>. If ngrok isn't installed yet, we install it for you.</div>
       <input id="ngrokToken" type="password" placeholder="ngrok authtoken" autocomplete="off" />
+      <div class="hint">Optional: your reserved free domain (claim it at
+        <b>dashboard.ngrok.com → Domains</b>) — e.g. <code>yourname.ngrok-free.app</code>.
+        Leave blank for a random address that changes on restart.</div>
+      <input id="ngrokDomain" type="text" placeholder="yourname.ngrok-free.app (optional)" autocomplete="off" />
+      <button id="ngrokBtn">Set up ngrok for me</button>
+      <div id="ngrokMsg" class="msg"></div>
       <div id="ngrokSet" class="hint"></div>
     </div>
   </div>
@@ -100,11 +115,67 @@ async function load() {
     $("ngrokSet").textContent = s.ngrok_token_set ? "A token is saved — paste a new one to replace it." : "";
     $("authPill").textContent = s.auth_set ? "set" : "not set";
     $("authPill").className = "pill " + (s.auth_set ? "ok" : "off");
+    renderEnv(s.env || {});
+    if (s.ngrok_domain && !$("ngrokDomain").value) $("ngrokDomain").value = s.ngrok_domain;
   } catch (e) {
     $("msg").textContent = "Can't read setup state: " + e;
     $("msg").className = "msg err";
   }
 }
+function renderEnv(e) {
+  const pill = $("devinPill"), hint = $("devinHint"), btn = $("devinBtn");
+  if (e.devin_installed && e.devin_signed_in) {
+    pill.textContent = "ready"; pill.className = "pill ok";
+    hint.textContent = "Devin is installed and signed in.";
+    btn.classList.add("hidden");
+  } else if (e.devin_installed) {
+    pill.textContent = "needs sign-in"; pill.className = "pill off";
+    hint.textContent = "Devin is installed but not signed in — open a terminal, run 'devin', and sign in once.";
+    btn.classList.add("hidden");
+  } else {
+    pill.textContent = "not installed"; pill.className = "pill off";
+    hint.textContent = "Devin isn't installed yet.";
+    btn.classList.remove("hidden");
+  }
+  const tp = $("tunnelPill");
+  if (e.ngrok_url) {
+    tp.textContent = e.ngrok_url; tp.className = "pill ok";
+  } else if (e.ngrok_installed && e.ngrok_authed) {
+    tp.textContent = "ngrok ready"; tp.className = "pill ok";
+  }
+}
+
+function runAction(btn, msgEl, body) {
+  btn.disabled = true;
+  msgEl.textContent = "Working…"; msgEl.className = "msg";
+  fetch("api/setup/action", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then(r => r.json()).then(j => {
+    if (!j.ok) { msgEl.textContent = j.error || "Couldn't start."; msgEl.className = "msg err"; btn.disabled = false; return; }
+    const t = setInterval(async () => {
+      const s = await (await fetch("api/setup/job/" + j.job)).json();
+      if (s.log && s.log.length) msgEl.textContent = s.log[s.log.length - 1];
+      if (s.done) {
+        clearInterval(t); btn.disabled = false;
+        msgEl.textContent = s.success ? "Done." : "Something failed — see the last log line above.";
+        msgEl.className = "msg " + (s.success ? "ok" : "err");
+        if (s.success) load();
+      }
+    }, 1200);
+  }).catch(e => {
+    msgEl.textContent = "Can't reach the bridge: " + e; msgEl.className = "msg err";
+    btn.disabled = false;
+  });
+}
+
+$("devinBtn").onclick = () => runAction($("devinBtn"), $("devinMsg"), { action: "install_devin" });
+$("ngrokBtn").onclick = () => {
+  const tok = $("ngrokToken").value.trim(), dom = $("ngrokDomain").value.trim();
+  if (!tok && !confirm("No authtoken pasted — continue only if one is already saved?")) return;
+  runAction($("ngrokBtn"), $("ngrokMsg"), { action: "setup_ngrok", ngrokToken: tok, ngrokDomain: dom });
+};
+
 document.querySelectorAll('input[name=tunnel]').forEach((r) => {
   r.onchange = () => $("ngrokBox").classList.toggle("hidden", r.value !== "ngrok" || !r.checked);
 });
