@@ -99,13 +99,36 @@ function Register-UserTask($name, $exe, $exeArgs, $desc) {
 
 Register-UserTask "DevChatBridge" $venvPyw "`"$(Join-Path $appDir 'app.py')`"" "DevChat bridge on 127.0.0.1:$port"
 
+function Find-Tool($name) {
+    $found = (Get-Command $name -ErrorAction SilentlyContinue).Source
+    if (-not $found) {
+        # winget links land here and current-shell PATH may not have refreshed
+        $cand = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\$name.exe"
+        if (Test-Path $cand) { $found = $cand }
+    }
+    return $found
+}
+
+function Offer-Winget($name, $wingetId) {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return $null }
+    $yn = Read-Host "  $name not found — install it with winget? [Y/n]"
+    if ($yn -match '^n') { return $null }
+    winget install --id $wingetId -e --accept-source-agreements --accept-package-agreements
+    # winget updates PATH for future shells, not this one — reload it
+    $env:PATH = [Environment]::GetEnvironmentVariable('PATH','Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('PATH','User')
+    return Find-Tool $name
+}
+
 if ($tunnel -eq "ngrok") {
-    $ngrok = (Get-Command ngrok -ErrorAction SilentlyContinue).Source
+    $ngrok = Find-Tool "ngrok"
+    if (-not $ngrok) { $ngrok = Offer-Winget "ngrok" "Ngrok.ngrok" }
     if ($ngrok) {
         Register-UserTask "DevChatTunnel" $ngrok "http $port" "ngrok tunnel to DevChat bridge"
     } else { Warn "ngrok.exe not on PATH — install it, then register DevChatTunnel manually." }
 } elseif ($tunnel -eq "cloudflare") {
-    $cf = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+    $cf = Find-Tool "cloudflared"
+    if (-not $cf) { $cf = Offer-Winget "cloudflared" "Cloudflare.cloudflared" }
     if ($cf) {
         Register-UserTask "DevChatTunnel" $cf "tunnel --url http://127.0.0.1:$port" "Cloudflare tunnel to DevChat bridge"
     } else { Warn "cloudflared not on PATH — install it, then register DevChatTunnel manually." }
@@ -113,12 +136,24 @@ if ($tunnel -eq "ngrok") {
 
 Step "Start + finish"
 Start-ScheduledTask -TaskName "DevChatBridge" -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 3
-try {
-    $h = Invoke-RestMethod "http://127.0.0.1:$port/api/health" -TimeoutSec 5
-    if ($h.ok) { Ok "Bridge is up on 127.0.0.1:$port" }
-} catch {
-    Warn "Bridge didn't answer yet — open http://127.0.0.1:$port/setup after it starts."
+$up = $false
+foreach ($i in 1..25) {
+    Start-Sleep -Seconds 1
+    try {
+        if ((Invoke-RestMethod "http://127.0.0.1:$port/api/health" -TimeoutSec 2).ok) { $up = $true; break }
+    } catch {}
+}
+if ($up) {
+    Ok "Bridge is up on 127.0.0.1:$port"
+} else {
+    Warn "Bridge didn't answer after 25s."
+    $t = Get-ScheduledTask -TaskName "DevChatBridge" -ErrorAction SilentlyContinue
+    if ($t) {
+        $info = $t | Get-ScheduledTaskInfo
+        $res = "0x{0:X}" -f $info.LastTaskResult
+        Warn "Task state: $($t.State) — last run result: $res"
+    }
+    Warn "Check $(Join-Path $appDir 'bridge.log') for errors, then open http://127.0.0.1:$port/setup once it's up."
 }
 if ($tunnel -ne "none" -and (Get-ScheduledTask -TaskName "DevChatTunnel" -ErrorAction SilentlyContinue)) {
     Start-ScheduledTask -TaskName "DevChatTunnel" -ErrorAction SilentlyContinue
