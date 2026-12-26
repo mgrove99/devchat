@@ -57,6 +57,7 @@
     <div class="hint">DevChat talks to the Devin command-line app installed on this machine.</div>
     <div id="devinHint" class="hint"></div>
     <button id="devinBtn" class="hidden">Install Devin for me</button>
+    <button id="devinSigninBtn" class="hidden">Open sign-in for me</button>
     <div id="devinMsg" class="msg"></div>
   </div>
 
@@ -129,18 +130,21 @@ async function load() {
   }
 }
 function renderEnv(e) {
-  const pill = $("devinPill"), hint = $("devinHint"), btn = $("devinBtn");
+  const pill = $("devinPill"), hint = $("devinHint"), btn = $("devinBtn"),
+        signinBtn = $("devinSigninBtn");
   if (e.devin_installed && e.devin_signed_in) {
     pill.textContent = "ready"; pill.className = "pill ok";
     hint.textContent = "Devin is installed and signed in.";
-    btn.classList.add("hidden");
+    btn.classList.add("hidden"); signinBtn.classList.add("hidden");
   } else if (e.devin_installed) {
     pill.textContent = "needs sign-in"; pill.className = "pill off";
-    hint.textContent = "Devin is installed but not signed in — open a terminal, run 'devin', and sign in once.";
+    hint.textContent = "Devin is installed but not signed in — click below, sign in once in the window that opens, then come back here.";
+    signinBtn.classList.remove("hidden");
     btn.classList.add("hidden");
   } else {
     pill.textContent = "not installed"; pill.className = "pill off";
     hint.textContent = "Devin isn't installed yet.";
+    signinBtn.classList.add("hidden");
     btn.classList.remove("hidden");
   }
   const tp = $("tunnelPill");
@@ -214,6 +218,7 @@ function runAction(btn, msgEl, body) {
 }
 
 $("devinBtn").onclick = () => runAction($("devinBtn"), $("devinMsg"), { action: "install_devin" });
+$("devinSigninBtn").onclick = () => runAction($("devinSigninBtn"), $("devinMsg"), { action: "devin_signin" });
 $("ngrokBtn").onclick = () => {
   const tok = $("ngrokToken").value.trim(), dom = $("ngrokDomain").value.trim();
   if (!tok && !confirm("No authtoken pasted — continue only if one is already saved?")) return;

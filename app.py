@@ -1481,6 +1481,38 @@ def _job_run(log, cmd, timeout=300, **kw):
     return p.returncode == 0
 
 
+def _act_devin_signin(log):
+    # Pop a real terminal running 'devin' so the user can complete the
+    # browser sign-in. The bridge is a trusted local process, so spawning a
+    # terminal hits no quarantine or Gatekeeper prompts.
+    try:
+        if os.name == "nt":
+            subprocess.Popen(["cmd", "/c", "start", "Devin sign-in", "cmd", "/k", "devin"])
+            log.append("opened a terminal - sign in there, then come back")
+        elif sys.platform == "darwin":
+            subprocess.Popen(["osascript", "-e",
+                              'tell application "Terminal" to activate', "-e",
+                              'tell application "Terminal" to do script "devin"'])
+            log.append("opened Terminal - sign in there, then come back")
+        else:
+            for term in (["x-terminal-emulator", "-e", "devin"],
+                         ["gnome-terminal", "--", "devin"],
+                         ["konsole", "-e", "devin"]):
+                try:
+                    subprocess.Popen(term)
+                    break
+                except FileNotFoundError:
+                    continue
+            else:
+                log.append("no terminal found - run 'devin' yourself")
+                return False
+            log.append("opened a terminal - sign in there, then come back")
+        return True
+    except Exception as exc:
+        log.append("couldn't open a terminal: " + str(exc)[:200])
+        return False
+
+
 def _act_install_devin(log):
     if _devin_exe():
         log.append("devin already installed")
@@ -1623,6 +1655,9 @@ def api_setup_action(body: SetupActionBody, request: Request):
     if body.action == "install_devin":
         jid = _setup_job_start("install_devin",
                                lambda log: _act_install_devin(log))
+    elif body.action == "devin_signin":
+        jid = _setup_job_start("devin_signin",
+                               lambda log: _act_devin_signin(log))
     elif body.action == "setup_ngrok":
         jid = _setup_job_start("setup_ngrok",
                                lambda log: _act_setup_ngrok(log, body.ngrokToken.strip(),
