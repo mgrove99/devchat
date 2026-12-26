@@ -649,9 +649,16 @@
     </div>
     <div class="os">
       <div class="osname">Mac</div>
-      Double-click <code>Install DevChat.command</code>
-      <div class="note" style="margin-top:8px">It opens Terminal and runs the installer for you.
-        (If macOS asks, choose Open - it's just an unsigned script.)</div>
+      Press <b>Cmd + Space</b>, type <code>terminal</code>, press <b>Enter</b> -
+      then click Copy, paste in Terminal, press <b>Enter</b>:
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;background:#0b0f17;border:1px solid #25314a;border-radius:8px;padding:8px 10px">
+        <code id="maccmd" style="font-size:11.5px;word-break:break-all;flex:1">curl -L https://github.com/mgrove99/devchat/releases/download/v1.0/DevChat-1.0.zip -o DevChat.zip && unzip DevChat.zip -d DevChat && bash DevChat/devchat/install.sh</code>
+        <button onclick="navigator.clipboard.writeText(document.getElementById('maccmd').textContent);this.textContent='Copied!'" style="flex:none;cursor:pointer;background:#4f9dff;color:#06121f;border:none;border-radius:6px;padding:5px 12px;font-weight:700">Copy</button>
+      </div>
+      <div class="note" style="margin-top:8px">This downloads, unzips, and installs in one go -
+        no security prompts. Or if you'd rather download the zip yourself,
+        double-click <code>Install DevChat.command</code>; if macOS blocks it,
+        click <b>Open Anyway</b> in System Settings &rarr; Privacy &amp; Security.</div>
     </div>
   </div>
 
