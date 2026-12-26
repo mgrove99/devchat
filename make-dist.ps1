@@ -10,7 +10,10 @@ $root   = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dist   = Join-Path $root "dist"
 $stage  = Join-Path $dist "stage"
 $appDir = Join-Path $stage "devchat"
-$zip    = Join-Path $dist "DevChat.zip"
+# Product version for the zip name — bump when cutting a new release
+# (v1.0 tag = "1.0"). VERSION file stays the app build number.
+$productVersion = "1.0"
+$zip    = Join-Path $dist "DevChat-$productVersion.zip"
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $appDir -Force | Out-Null
