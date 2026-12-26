@@ -136,6 +136,25 @@ if ($tunnel -eq "ngrok") {
     $ngrok = Find-Tool "ngrok"
     if (-not $ngrok) { $ngrok = Offer-Winget "ngrok" "Ngrok.ngrok" }
     if ($ngrok) {
+        # No authtoken = tunnel task dies silently. Check both config
+        # locations (v2 ~/.ngrok2, v3 LocalAppData) and offer to set it.
+        $hasToken = $false
+        foreach ($cfg in @("$env:USERPROFILE\.ngrok2\ngrok.yml",
+                          (Join-Path $env:LOCALAPPDATA "ngrok\ngrok.yml"))) {
+            if ((Test-Path $cfg) -and (Select-String -Path $cfg -Pattern 'authtoken' -Quiet)) {
+                $hasToken = $true
+            }
+        }
+        if (-not $hasToken) {
+            Write-Host "  ngrok needs an authtoken — get it from dashboard.ngrok.com -> Your Authtoken" -ForegroundColor Yellow
+            $tok = Read-Host "  Paste authtoken (or Enter to set it later)"
+            if ($tok.Trim()) {
+                & $ngrok config add-authtoken $tok.Trim()
+                if ($LASTEXITCODE -eq 0) { Ok "Authtoken saved" } else { Warn "ngrok rejected the token — set it later." }
+            } else {
+                Warn "No token — the tunnel won't run until: $ngrok config add-authtoken <token>"
+            }
+        }
         Register-UserTask "DevChatTunnel" $ngrok "http $port" "ngrok tunnel to DevChat bridge"
     } else { Warn "ngrok.exe not on PATH — install it, then register DevChatTunnel manually." }
 } elseif ($tunnel -eq "cloudflare") {
