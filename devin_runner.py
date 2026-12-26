@@ -293,6 +293,16 @@ SESSIONS_DB = os.path.join(
 )
 
 
+def session_tools_ok(session_id):
+    """True when the session DB shows a tool-enabled profile (anything but
+    ask/plan). None when unknown — no session yet or no DB row — which the
+    UI treats as unconfirmed, not failed."""
+    m = session_agent_mode(session_id)
+    if m is None:
+        return None
+    return m not in ("ask", "plan")
+
+
 def session_agent_mode(session_id):
     """The session's stored agent mode ('ask'/'plan'/'bypass'/…) from the
     CLI's session DB. Authoritative tool-lock signal: 'ask' or 'plan'

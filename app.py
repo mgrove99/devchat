@@ -380,9 +380,11 @@ def _repair_mode_lock(chat_id, mode, model, workspace):
     row = next((r for r in store.chats_list() if r["id"] == new_id), {})
     store.append_msg(
         "note",
-        "🔧 Repaired — continue in %s." % (row.get("title") or new_id),
+        "🔧 This chat was repaired — continued in %s. Tap to open it."
+        % (row.get("title") or new_id),
         chat_id,
         warn=True,
+        continued={"id": new_id, "title": row.get("title") or new_id},
     )
 
 
@@ -717,6 +719,14 @@ def api_state(chat: str = ""):
         feedback_unread=_feedback_unread(),
         ui_version=_ui_version(),
         release_version=_release_version(),
+    )
+    # Tools-confirmed signal for the header badge: only lights up when the
+    # UI is in a write mode AND the CLI's own session DB shows a
+    # tool-enabled profile. ask/plan or an unknown session → badge hidden.
+    mode = snap.get("mode") or runner.DEFAULT_MODE
+    snap["tools_ok"] = (
+        mode not in ("ask", "plan")
+        and runner.session_tools_ok(snap.get("session_id")) is True
     )
     return snap
 

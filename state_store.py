@@ -153,7 +153,7 @@ def chats_list():
         ]
 
 
-def append_msg(role, text, chat_id=None, attachments=None, warn=False):
+def append_msg(role, text, chat_id=None, attachments=None, warn=False, continued=None):
     with _lock:
         st = _load()
         st["counter"] += 1
@@ -161,6 +161,8 @@ def append_msg(role, text, chat_id=None, attachments=None, warn=False):
         msg = {"id": st["counter"], "role": role, "text": text}
         if warn:
             msg["warn"] = True
+        if continued:
+            msg["continued"] = continued
         if attachments:
             msg["attachments"] = attachments
         c["transcript"].append(msg)

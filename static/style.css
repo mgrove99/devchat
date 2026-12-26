@@ -105,11 +105,12 @@ body { display: flex; flex-direction: column; }
 }
 
 .topbar {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: flex-start; gap: 6px;
   padding: 6px 10px;
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
 .mode-btn {
+  align-self: center; /* stays vertically centered in the header */
   border: 2px solid var(--good); background: transparent; color: var(--good);
   font-weight: 800; font-size: 12px; letter-spacing: .5px;
   border-radius: 10px; padding: 6px 10px; min-width: 70px;
@@ -140,6 +141,9 @@ body { display: flex; flex-direction: column; }
 #chatBtn {
   display: flex; flex-direction: column; align-items: center;
   gap: 0; padding: 3px 8px; max-width: 96px;
+  align-self: stretch; justify-content: center;
+  /* fills the row: top edge meets the model badge, bottom edge meets
+     the tools badge; caption text stays centered inside */
 }
 #chatBtn .chat-btn-num { font-size: 12px; line-height: 1.15; }
 /* Text-size button — small a + bigger A glyph */
@@ -164,11 +168,33 @@ body { display: flex; flex-direction: column; }
 }
 .ws-path::before { content: "📁  "; opacity: .55; }
 .ws-path:active { background: var(--panel-2); }
-.model-badge {
+.model-col {
   margin-left: auto; /* keeps it pinned right now that wsBtn left the bar */
+  display: flex; flex-direction: column; align-items: center;
+  align-self: stretch; justify-content: space-between;
+  /* model badge pinned to the row's top, tools badge to its bottom —
+     same span the stretched chat tab occupies */
+}
+.model-badge {
   font-size: 11px; color: var(--dim); white-space: nowrap;
   background: var(--panel-2); cursor: pointer;
-  border: 1px solid var(--line); border-radius: 20px; padding: 4px 8px;
+  border: 1px solid var(--line); border-radius: 20px; padding: 1px 7px;
+}
+/* Tools-confirmed mini badge — only rendered when the bridge has read
+   the session's agent_mode from the CLI DB and it's tool-enabled. Not a
+   button; pure indicator. Absent = unconfirmed, not necessarily broken. */
+.tools-badge {
+  margin-top: 6px;
+  font-size: 9px; font-weight: 700; letter-spacing: .4px;
+  color: var(--good); border: 1px solid var(--good);
+  border-radius: 8px; padding: 0 5px; line-height: 14px;
+  user-select: none;
+}
+/* Read-only modes (ask/plan) need no tool check — the badge stays as a
+   dimmed placeholder so its meaning ("confirmed write tools") reads as
+   intentionally off rather than missing. */
+.tools-badge.dim {
+  color: var(--dim); border-color: var(--line); opacity: .55;
 }
 .model-badge.tier-free { color: var(--good); border-color: var(--good); }
 .model-badge.tier-cost { color: var(--bad); border-color: var(--bad); }
@@ -291,6 +317,17 @@ body { display: flex; flex-direction: column; }
 }
 .msg.note.warn { font-style: normal; }
 .msg.note.warn::before, .msg.note.warn::after { border-top-color: var(--warn); }
+/* Repair hand-off — the "continued in Chat N" banner at the bottom of a
+   dead chat. Big, bold, boxed, and tappable so it can't be missed when
+   someone scrolls back through the original conversation. */
+.msg.note.continued {
+  display: block; text-align: center; cursor: pointer;
+  border: 2px solid var(--warn); border-radius: 12px;
+  padding: 12px 14px; margin: 8px 4px;
+  font-size: calc(15px * var(--chatfs, 1)); font-weight: 700;
+}
+.msg.note.continued::before, .msg.note.continued::after { content: none; }
+.msg.note.continued:active { background: rgba(245, 181, 68, .15); }
 /* Live activity bubble — floating card pinned above the dock while a
    Devin turn runs. The step list stays visible so each new tool call
    visibly accumulates; tap the head to fold to the latest step. After

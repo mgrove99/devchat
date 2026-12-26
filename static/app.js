@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "142";
+const APP_VERSION = "151";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -12,7 +12,7 @@ const attachBtn = $("attachBtn"), attachInput = $("attachInput"), attachStrip = 
 const composerAttach = $("composerAttach"), composerAttachStrip = $("composerAttachStrip");
 const micBtn = $("micBtn"), micLabel = $("micLabel"), modeBtn = $("modeBtn");
 const sendBtn = $("sendBtn"), wsBtn = $("wsBtn");
-const modelBadge = $("modelBadge"), chatBtn = $("chatBtn");
+const modelBadge = $("modelBadge"), chatBtn = $("chatBtn"), toolsBadge = $("toolsBadge");
 const pickSheet = $("pickSheet"), pickTitle = $("pickTitle"), pickList = $("pickList");
 const pickFilter = $("pickFilter");
 const composerSheet = $("composerSheet"), composerText = $("composerText");
@@ -625,6 +625,16 @@ function renderMsg(m) {
     (m.role === "user" ? "user"
       : m.role === "note" ? "note" + (m.warn ? " warn" : "")
       : "devin");
+  if (m.role === "note" && m.continued && m.continued.id) {
+    div.classList.add("continued");
+    div.title = "Open " + (m.continued.title || m.continued.id);
+    div.addEventListener("click", () =>
+      switchChat({
+        key: m.continued.id,
+        id: m.continued.id,
+        title: m.continued.title || m.continued.id,
+      }));
+  }
   let text = m.text || "";
   if (m.role === "devin") {
     text = text.replace(/<spoken>[\s\S]*?<\/spoken>/gi, "").trim();
@@ -919,6 +929,15 @@ async function pollState() {
     setStatus(s);
     if (s.mode && s.mode !== modeBtn.dataset.mode) setModeBtn(s.mode);
     if (s.model && s.model !== currentModelUid) { currentModelUid = s.model; setBadge(); }
+    /* Tools-confirmed badge, three states: bright ✓ when the bridge
+       verified tool-enabled agent_mode; dimmed placeholder in read-only
+       modes (ask/plan — nothing to confirm); hidden entirely when a write
+       mode is selected but unconfirmed — the visible "not verified" flag. */
+    const readOnly = s.mode === "ask" || s.mode === "plan";
+    toolsBadge.hidden = !(s.tools_ok || readOnly);
+    toolsBadge.classList.toggle("dim", !s.tools_ok);
+    toolsBadge.textContent =
+      (s.tools_ok ? "✓ " : "") + (s.mode || "").toUpperCase();
     if (s.last_spoken) lastSpoken = s.last_spoken;
     maybeStageShared();
   } catch (e) {
