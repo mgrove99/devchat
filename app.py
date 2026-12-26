@@ -77,6 +77,7 @@ _controls = {}      # id -> TurnControl for the queued/running devin process
 _controls_lock = threading.Lock()
 _queue = queue.Queue()
 _worker_started = False
+_interrupt_pending = set()  # chats mid-interrupt: new send is on its way to the queue
 _started = time.time()
 
 
@@ -100,6 +101,7 @@ def _persist_pending():
                 "pid": j.get("pid"),
                 "started": j.get("started"),
                 "workspace": j.get("workspace"),
+                "prompt": j.get("prompt"),
             }
             for jid, j in _jobs.items()
             if j["status"] in ("queued", "running")
@@ -172,6 +174,7 @@ def _recover_orphan(jid):
             error="Turn ended while the bridge was restarting.",
             done_at=time.time(),
         )
+    _drain_deferred(chat_id)
 
 
 def _restore_jobs():
@@ -192,9 +195,62 @@ def _restore_jobs():
                 done_at=time.time(),
             )
             if j.get("chat"):
+                if (j.get("prompt") or "").strip():
+                    store.defer_prompt(j["chat"], j["prompt"])
                 store.append_msg("devin", "■ Stopped — bridge restarted.", j["chat"])
         else:
             threading.Thread(target=_recover_orphan, args=(jid,), daemon=True).start()
+
+
+def _drain_deferred(chat_id):
+    """Interrupt semantics: a send mid-turn pauses the earlier request,
+    it doesn't delete it. When this chat's queue empties, re-queue the
+    oldest saved prompt so it still gets addressed — oldest first."""
+    if not chat_id:
+        return
+    with _jobs_lock:
+        if chat_id in _interrupt_pending:
+            return
+        if any(
+            j["status"] in ("queued", "running") and j.get("chat") == chat_id
+            for j in _jobs.values()
+        ):
+            return
+    entry = store.pop_deferred(chat_id)
+    if not entry:
+        return
+    jid = uuid.uuid4().hex[:10]
+    mode = store.get("mode") or runner.DEFAULT_MODE
+    model = store.get("model") or runner.MODEL
+    workspace = store.get("workspace")
+    session_id = store.chat_session(chat_id)
+    prompt = entry.get("prompt") or ""
+    text = (
+        "[This chat was interrupted before this earlier request could be "
+        "addressed — handle it now]\n\n" + prompt
+    )
+    control = turn_control.TurnControl()
+    with _jobs_lock:
+        _jobs[jid] = {
+            "id": jid,
+            "status": "queued",
+            "text": "",
+            "spoken": "",
+            "error": "",
+            "started": time.time(),
+            "prompt": prompt,
+            "mode": mode,
+            "model": model,
+            "chat": chat_id,
+            "session_id": session_id,
+            "workspace": workspace,
+            "resumed": True,
+        }
+    with _controls_lock:
+        _controls[jid] = control
+    _persist_pending()
+    store.append_msg("note", "▶ Resuming your interrupted request…", chat_id)
+    _queue.put((jid, text, mode, model, workspace, session_id, control, chat_id))
 
 
 def _worker():
@@ -238,6 +294,7 @@ def _worker():
                 _controls.pop(jid, None)
             _set_job(jid, done_at=time.time())
             _queue.task_done()
+            _drain_deferred(chat_id)
 
 
 def _ensure_worker():
@@ -644,7 +701,22 @@ def api_send(body: SendBody):
         # Devin-Desktop semantics: a new send takes over mid-turn — this
         # chat's queued/running work is cancelled and the new prompt
         # resumes the same session below. Other chats are untouched.
-        _cancel_pending(chat_id, "■ Interrupted.")
+        # Cancelled prompts aren't dropped: they go to the chat's deferred
+        # backlog and re-run after this turn finishes (see _drain_deferred).
+        # _interrupt_pending keeps the backlog from draining before this
+        # new job reaches the queue, so the newest send always runs first.
+        with _jobs_lock:
+            _interrupt_pending.add(chat_id)
+    try:
+        return _do_send(jid, body, text, attachments, mode, model, workspace, chat_id, session_id)
+    finally:
+        with _jobs_lock:
+            _interrupt_pending.discard(chat_id)
+
+
+def _do_send(jid, body, text, attachments, mode, model, workspace, chat_id, session_id):
+    if body.interrupt:
+        _cancel_pending(chat_id, "⏸ Paused — will resume after this reply.", defer=True)
     prompt_text = text
     if attachments:
         paths = "\n".join(f"- {a['path']} ({a['name']})" for a in attachments)
@@ -791,24 +863,33 @@ def api_sync_check(chat_id: str = ""):
     return out
 
 
-def _cancel_pending(scope_chat=None, label="■ Stopped."):
+def _cancel_pending(scope_chat=None, label="■ Stopped.", defer=False):
     """Cancel queued/running jobs — every chat, or one chat when
     scope_chat is set. Chatless jobs count as every chat's, matching
-    the client's micHold rule. Returns how many were stopped."""
+    the client's micHold rule. Returns how many were stopped.
+    With defer=True (a new send interrupting), each cancelled prompt is
+    saved to its chat's deferred backlog so it still gets addressed
+    after the interrupting turn; defer=False (Stop) discards."""
     with _jobs_lock:
-        pending = [
-            jid
-            for jid, job in _jobs.items()
-            if job["status"] in ("queued", "running")
-            and (scope_chat is None or not job.get("chat") or job.get("chat") == scope_chat)
-        ]
+        pending = sorted(
+            (
+                (jid, job)
+                for jid, job in _jobs.items()
+                if job["status"] in ("queued", "running")
+                and (scope_chat is None or not job.get("chat") or job.get("chat") == scope_chat)
+            ),
+            key=lambda x: x[1].get("started") or 0,
+        )
     stopped = 0
     stopped_chats = set()
-    for jid in pending:
+    deferred = []
+    for jid, _ in pending:
         with _jobs_lock:
             job = _jobs.get(jid)
             if not job or job["status"] not in ("queued", "running"):
                 continue
+            if defer and (job.get("prompt") or "").strip():
+                deferred.append((job.get("chat"), job["prompt"]))
             if job["status"] == "queued":
                 job.update(status="cancelled", error="Stopped.", done_at=time.time())
         with _controls_lock:
@@ -829,6 +910,9 @@ def _cancel_pending(scope_chat=None, label="■ Stopped."):
         stopped += 1
         with _jobs_lock:
             stopped_chats.add((_jobs.get(jid) or {}).get("chat"))
+    for cid, prompt in deferred:
+        if cid:
+            store.defer_prompt(cid, prompt)
     for cid in stopped_chats:
         if cid:
             store.append_msg("devin", label, cid)

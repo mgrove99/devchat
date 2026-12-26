@@ -343,6 +343,13 @@
     }
     .legend .t { font-size: 14px; color: #c8d6ec; }
     .legend .t b { color: #fff; }
+    /* paperclip with a red "no" slash — attachment not supported */
+    .clip-no { position: relative; display: inline-block; }
+    .clip-no::after {
+      content: ""; position: absolute; left: -3px; right: -3px; top: 50%;
+      height: 2.5px; border-radius: 2px; background: #ff5252;
+      transform: rotate(-45deg); box-shadow: 0 0 3px rgba(0,0,0,.6);
+    }
 
     @media (max-width: 560px) {
       .link { flex-basis: 60px; }
@@ -443,7 +450,9 @@
       <div class="li"><div class="n">9</div><div class="t"><b>Replay</b> — missed what it said? Reads Devin's last answer out loud again.</div></div>
       <div class="li"><div class="n">10</div><div class="t"><b>The paperclip</b> — next to the model name, this tells you whether the current model can take attachments.
         <b>📎</b> means yes — you can paste or attach images and files.
-        <b>📎̶</b> (paperclip with a line through it) means that model can't — the attach button won't do anything.</div></div>
+        <b><span class="clip-no">📎</span></b> (paperclip with a red line through it) means that model can't —
+        and the 📎 button at the bottom-left of the screen shows the same red slash,
+        so you know attaching won't work before you try.</div></div>
       <div class="li"><div class="n">11</div><div class="t"><b>Your chats</b> — tap 💬 up top to see every conversation, jump between them, rename one (✎), close one (✕), or start a <b>＋ New chat</b>.</div></div>
       <div class="li"><div class="n">12</div><div class="t"><b>Devin's mode</b> — the green chip (BYPASS here). Tap it to pick how Devin works — e.g. full-auto bypass vs. asking before it acts.</div></div>
       <div class="li"><div class="n">13</div><div class="t"><b>Attach</b> — the 📎 in the bottom-left. Attach photos or files from your phone straight into the chat (screenshots work great).</div></div>

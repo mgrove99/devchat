@@ -179,6 +179,28 @@ def set_chat(chat_id, **kw):
     save()
 
 
+def defer_prompt(chat_id, prompt):
+    """Save a prompt whose turn was interrupted so it can be re-run once
+    the interrupting turn finishes (FIFO backlog per chat)."""
+    with _lock:
+        c = _chat(chat_id)
+        c.setdefault("deferred", []).append({"prompt": prompt, "at": time.time()})
+        c["updated"] = time.time()
+    save()
+
+
+def pop_deferred(chat_id):
+    """Oldest deferred prompt entry for this chat, or None."""
+    with _lock:
+        c = _chat(chat_id)
+        dq = c.get("deferred") or []
+        entry = dq.pop(0) if dq else None
+        c["deferred"] = dq
+    if entry is not None:
+        save()
+    return entry
+
+
 def new_chat(title=None):
     with _lock:
         st = _load()
