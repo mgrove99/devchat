@@ -403,7 +403,7 @@
     <ol class="flow" style="margin-top:8px">
       <li><a href="#part1"><b>DevChat overview</b> - pictures of the phone app and settings are just below. Skim them so the rest makes sense.</a></li>
       <li><a href="#part2"><b>Before you start - you'll need</b> - further down: just Python. Then you run the installer and the setup wizard does the rest.</a></li>
-      <li><a href="#part3"><b>Steps 1-3</b> - at the bottom: unzip, run the installer, add it to your phone. That's the actual install.</a></li>
+      <li><a href="#part3"><b>Steps 1-3</b> - at the bottom: paste one line, then add it to your phone. That's the actual install.</a></li>
     </ol>
     <div class="note" style="margin-top:10px">Setup takes about 10-15 minutes. Scroll through the whole page once - every step below is part of it.</div>
   </div>
@@ -632,21 +632,18 @@
     <div class="pnum">3</div>
     <div>
       <div class="ptitle">Install it - steps 1-3</div>
-      <div class="psub">The actual install: unzip, run the installer, add DevChat to your phone.</div>
+      <div class="psub">The actual install: paste one line, then add DevChat to your phone.</div>
     </div>
   </div>
 
-  <h2>Step 1 - pick a path: paste one line, or download the zip yourself</h2>
-  <div class="card"><b>The paste way (easiest)</b> - skip straight to Step 2 below and run
-    your one-liner; it downloads and unzips for you.<br><br>
-    <b>The download way</b> - if you grabbed the zip from GitHub instead, drag everything
-    out of it into a normal folder first - somewhere like <code>Documents/DevChat</code>
-    works great. The app lives wherever you put it, so don't run it straight from the zip.</div>
+  <h2>Step 1 - open a command window</h2>
+  <div class="card">One paste does everything - it fetches DevChat, sets it up, and opens
+    the setup wizard. Pick your system in Step 2 below.</div>
 
   <h2>Step 2 - run the installer</h2>
   <div class="os-row">
     <div class="os">
-      <div class="osname">Windows - one paste, no download needed</div>
+      <div class="osname">Windows</div>
       Press the <b>Win key</b>, type <code>powershell</code>, press <b>Enter</b> -
       then click Copy, paste into PowerShell with <b>Ctrl + V</b> (or right-click),
       press <b>Enter</b>:
@@ -654,22 +651,19 @@
         <code id="wincmd" style="font-size:11.5px;word-break:break-all;flex:1">irm https://github.com/mgrove99/devchat/releases/download/v1.0/DevChat-1.0.zip -OutFile DevChat.zip; Expand-Archive DevChat.zip DevChat; & "DevChat\Install DevChat.cmd"</code>
         <button onclick="navigator.clipboard.writeText(document.getElementById('wincmd').textContent);this.textContent='Copied!'" style="flex:none;cursor:pointer;background:#4f9dff;color:#06121f;border:none;border-radius:6px;padding:5px 12px;font-weight:700">Copy</button>
       </div>
-      <div class="note" style="margin-top:8px">This downloads, unzips, and installs in one go.
-        Or if you'd rather download the zip yourself, double-click
-        <code>Install DevChat.cmd</code> after unzipping (step 1).</div>
+      <div class="note" style="margin-top:8px">That one paste fetches and installs
+        everything - just watch it run.</div>
     </div>
     <div class="os">
-      <div class="osname">Mac - one paste, no download needed</div>
+      <div class="osname">Mac</div>
       Press <b>Cmd + Space</b>, type <code>terminal</code>, press <b>Enter</b> -
       then click Copy, paste into Terminal with <b>Cmd + V</b>, press <b>Enter</b>:
       <div style="display:flex;align-items:center;gap:8px;margin-top:8px;background:#0b0f17;border:1px solid #25314a;border-radius:8px;padding:8px 10px">
         <code id="maccmd" style="font-size:11.5px;word-break:break-all;flex:1">curl -L https://github.com/mgrove99/devchat/releases/download/v1.0/DevChat-1.0.zip -o DevChat.zip && unzip DevChat.zip -d DevChat && bash DevChat/devchat/install.sh</code>
         <button onclick="navigator.clipboard.writeText(document.getElementById('maccmd').textContent);this.textContent='Copied!'" style="flex:none;cursor:pointer;background:#4f9dff;color:#06121f;border:none;border-radius:6px;padding:5px 12px;font-weight:700">Copy</button>
       </div>
-      <div class="note" style="margin-top:8px">This downloads, unzips, and installs in one go -
-        no security prompts. Or if you'd rather download the zip yourself,
-        double-click <code>Install DevChat.command</code>; if macOS blocks it,
-        click <b>Open Anyway</b> in System Settings &rarr; Privacy &amp; Security.</div>
+      <div class="note" style="margin-top:8px">That one paste fetches and installs
+        everything - no security prompts, just watch it run.</div>
     </div>
   </div>
 
