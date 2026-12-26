@@ -33,6 +33,13 @@ Copy-Item (Join-Path $root "static") (Join-Path $appDir "static") -Recurse
 
 # Zip-root files.
 Copy-Item (Join-Path $dist "START HERE.html")        (Join-Path $stage "START HERE.html")
+# Stamp the version badge in the staged guide (between <!--ver--> markers)
+# so the shipped page always shows the zip's own version + build number.
+$build = (Get-Content (Join-Path $root "VERSION") -Raw).Trim()
+$guide = Join-Path $stage "START HERE.html"
+(Get-Content $guide -Raw) -replace '(?s)<!--ver-->.*?<!--/ver-->', `
+    "<!--ver-->START HERE.html · v$productVersion · build $build<!--/ver-->" |
+    Set-Content $guide -Encoding utf8
 Copy-Item (Join-Path $dist "Install DevChat.cmd")    (Join-Path $stage "Install DevChat.cmd")
 Copy-Item (Join-Path $dist "Install DevChat.sh")     (Join-Path $stage "Install DevChat.sh")
 
