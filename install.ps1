@@ -4,7 +4,12 @@
 # Lives INSIDE the devchat\ folder, so $PSScriptRoot is the app dir.
 
 $ErrorActionPreference = "Stop"
+# In-memory fallback (signed-script policies): the .cmd feeds this script to
+# powershell -EncodedCommand, where $PSScriptRoot is empty and the app dir
+# arrives via DEVCHAT_APPDIR instead.
 $appDir = $PSScriptRoot
+if (-not $appDir) { $appDir = $env:DEVCHAT_APPDIR }
+if (-not $appDir) { Write-Host "Cannot locate the devchat app folder." -ForegroundColor Red; exit 1 }
 $port   = 8765
 
 function Step($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
