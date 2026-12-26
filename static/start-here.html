@@ -12,8 +12,7 @@
     }
     main { max-width: 680px; width: 100%; }
     h1 { font-size: 26px; margin: 0 0 4px; }
-    h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em;
-         color: #8fa3c0; margin: 34px 0 12px; }
+    h2 { font-size: 19px; font-weight: 800; color: #c8d6ec; margin: 34px 0 12px; }
     .sub { color: #8fa3c0; margin-bottom: 8px; }
     .card {
       background: #131a26; border: 1px solid #25314a; border-radius: 12px;
@@ -46,6 +45,30 @@
       display: flex; align-items: center; justify-content: center;
     }
     .note { color: #8fa3c0; font-size: 13px; margin-top: 26px; }
+
+    /* ---------- big numbered part headers ---------- */
+    .partline {
+      border: none; border-top: 1px solid #25314a; margin: 56px 0 0;
+    }
+    .part {
+      display: flex; align-items: center; gap: 16px;
+      margin: 18px 0 6px; padding: 20px 22px;
+      background: linear-gradient(90deg, #182b46, #131a26 70%);
+      border: 1px solid #2f4a75; border-left: 5px solid #4f9dff;
+      border-radius: 12px;
+    }
+    .part .pnum {
+      flex: none; width: 56px; height: 56px; border-radius: 50%;
+      background: #4f9dff; color: #06121f;
+      font-size: 28px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 10px rgba(79,157,255,.35);
+    }
+    .part .ptitle { font-size: 26px; font-weight: 800; color: #ffd98a; letter-spacing: .01em; }
+    .part .psub { font-size: 12.5px; color: #8fa3c0; margin-top: 1px; }
+    .flow li a { color: inherit; text-decoration: none; }
+    .flow li a b { color: #4f9dff; }
+    .flow li a:hover b { text-decoration: underline; }
 
     /* ---------- settings sheet mock ---------- */
     .set-mock { flex: 1; display: flex; flex-direction: column; padding: 8px 10px; }
@@ -369,11 +392,20 @@
   <div class="card" style="border-color:#4f9dff">
     <b>How to use this page — 3 short parts, in order:</b>
     <ol class="flow" style="margin-top:8px">
-      <li><b>See what DevChat does</b> — pictures of the phone app and settings are just below. Skim them so the rest makes sense.</li>
-      <li><b>Before you start — you'll need</b> — further down: a short checklist (Python, Devin, one tunnel) to handle first.</li>
-      <li><b>Steps 1–3</b> — at the bottom: unzip, run the installer, add it to your phone. That's the actual install.</li>
+      <li><a href="#part1"><b>DevChat overview</b> — pictures of the phone app and settings are just below. Skim them so the rest makes sense.</a></li>
+      <li><a href="#part2"><b>Before you start — you'll need</b> — further down: just Python. Then you run the installer and the setup wizard does the rest.</a></li>
+      <li><a href="#part3"><b>Steps 1–3</b> — at the bottom: unzip, run the installer, add it to your phone. That's the actual install.</a></li>
     </ol>
     <div class="note" style="margin-top:10px">Setup takes about 10–15 minutes. Scroll through the whole page once — every step below is part of it.</div>
+  </div>
+
+  <hr class="partline">
+  <div class="part" id="part1">
+    <div class="pnum">1</div>
+    <div>
+      <div class="ptitle">DevChat overview</div>
+      <div class="psub">See what it does — the app, the settings, and how your phone reaches this computer.</div>
+    </div>
   </div>
 
   <h2>How it works — the big picture</h2>
@@ -422,7 +454,7 @@
           <span class="dc-ic model">SWE-2 Medium · Free 📎<span class="tag" style="right:-7px">10</span></span>
           <span class="dc-ic" style="position:relative">⋮<span style="position:absolute;right:-4px;top:-5px;min-width:15px;height:9px;border-radius:50%;background:#ff7a1a;color:#1a1205;font-size:7px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px">1</span><span class="tag" style="right:-7px;top:14px">15</span></span>
         </div>
-        <div class="dc-ws">📁 MyPC\devin_voice_bridge</div>
+        <div class="dc-ws">📁 my-laptop\my-project</div>
         <div class="chat-body">
           <div class="sbar"><span class="tag" style="right:8px;top:70%">16</span></div>
           <div class="bub u">Refactor the login page and run the tests<span class="tag">1</span></div>
@@ -531,52 +563,67 @@
     </div>
   </div>
 
+  <hr class="partline">
+  <div class="part" id="part2">
+    <div class="pnum">2</div>
+    <div>
+      <div class="ptitle">Before you start — you'll need</div>
+      <div class="psub">Just Python — that's the only manual install. The installer checks it first, then the setup wizard handles Devin and the tunnel.</div>
+    </div>
+  </div>
+
   <h2>Before you start — you'll need</h2>
   <div class="card req"><ul style="margin:0;padding-left:20px">
-    <li><b>Python</b> (version 3.10 or newer) — free from <a href="https://www.python.org/downloads/">python.org/downloads</a></li>
-    <li><b>The Devin command-line app, installed and signed in on this computer</b>.
-      Heads up: <a href="https://devin.ai">devin.ai</a> takes you to the <i>cloud</i> version
-      in your browser — that's a different product, and it's fine to ignore anything it
-      says about snapshots or cloning. What you need is the local app. One line in a
-      terminal does it, then sign in the first time it opens:
-      <br><b>Mac:</b> <code>curl -fsSL https://cli.devin.ai/install.sh | bash</code>
-      <br><b>Windows:</b> <code>irm https://static.devin.ai/cli/setup.ps1 | iex</code>
-      <br>(In PowerShell — if it complains about policy, run
-      <code>Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned</code> first.)
-      <br>After it finishes, restart the terminal, type <code>devin</code>, and sign in
-      when it asks. Don't worry — the installer checks this and tells you if anything's missing.</li>
-    <li><b>One secure tunnel</b> — pick ONE of the two below and set it up
-      <b>before</b> running the installer (~5 minutes). The installer will
-      find whichever you chose and finish the wiring for you.</li>
+    <li><b>Python</b> (version 3.10 or newer) — free from <a href="https://www.python.org/downloads/">python.org/downloads</a>.
+      This is the only thing you install yourself.</li>
+    <li><b>That's it.</b> Now run the installer (Part 3 below). The first thing it does is
+      check Python is there — if it isn't, it stops right away and tells you, so nothing
+      gets half-installed. When it finishes it opens the <b>setup wizard</b>, which
+      handles everything else for you.</li>
   </ul></div>
 
-  <h2>How your phone connects — pick ONE, set it up first</h2>
+  <h2>The setup wizard — it opens by itself after the installer</h2>
+  <div class="card">No commands, no terminal — a page opens in your browser with a button
+    for each thing that's missing:
+    <ol class="flow" style="margin-top:8px">
+      <li><b>Install Devin</b> — one click installs the Devin app on this computer
+        (Windows and Mac both). Sign in once when it opens.</li>
+      <li><b>Connect ngrok</b> — this is how your phone reaches the computer securely.
+        Make a free account at
+        <a href="https://dashboard.ngrok.com/signup">dashboard.ngrok.com/signup</a>, copy your
+        <a href="https://dashboard.ngrok.com/get-started/your-authtoken">authtoken</a>, and
+        paste it into the wizard. It installs ngrok, saves the token, and makes the
+        tunnel start itself every time you log in. The free plan gives you one
+        permanent address — your phone link never changes.</li>
+      <li><b>Optional password</b> — you can set a username/password lock on your tunnel
+        address right there.</li>
+      <li><b>Your phone link</b> — the wizard shows the final address to open on your phone.</li>
+    </ol>
+    <div class="note" style="margin-top:10px">Already have Devin or ngrok installed? The wizard
+      detects that and skips straight to wiring them up.</div>
+  </div>
+
+  <h2>How your phone connects — two options, the wizard walks you through</h2>
   <div class="os-row">
     <div class="os" style="border-color:#4f9dff">
       <div class="osname"><b style="color:#f5b544">ngrok</b> — the easy one, pick this</div>
-      <ol class="flow">
-        <li>Free account at <a href="https://dashboard.ngrok.com/signup">dashboard.ngrok.com/signup</a></li>
-        <li>Get the app: <a href="https://ngrok.com/download">ngrok.com/download</a>
-          (Windows quick way: <code>winget install ngrok.ngrok</code>)</li>
-        <li>Copy your authtoken from
-          <a href="https://dashboard.ngrok.com/get-started/your-authtoken">dashboard.ngrok.com → Your Authtoken</a></li>
-        <li>One-time connect — open a terminal and run:<br>
-          <code>ngrok config add-authtoken &lt;your-token&gt;</code><br>
-          (or let the installer do it — it'll ask)</li>
-      </ol>
-      <b>Good news:</b> even the free plan gives you one permanent address that
-      never changes, so the link on your phone stays the same forever.
+      Free account, free permanent address. The wizard does all the setup —
+      you just paste in a token it asks for.
     </div>
     <div class="os">
       <div class="osname"><b style="color:#f5b544">Cloudflare Tunnel</b> — only if you own a website domain</div>
-      For people who already have their own domain set up on Cloudflare and
-      want the link on their own web address — like
-      <code>devchat.yourname.com</code>.<br>
-      Install cloudflared:
-      <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/">Cloudflare downloads</a>
-      (or <code>winget install Cloudflare.cloudflared</code>).<br>
-      <b>If "I own a domain" doesn't sound like you, skip this</b> — ngrok
-      is the one you want.
+      For people who already have a domain on Cloudflare and want the link on
+      their own address — like <code>devchat.yourname.com</code>.
+      <b>If that doesn't sound like you, pick ngrok.</b>
+    </div>
+  </div>
+
+  <hr class="partline">
+  <div class="part" id="part3">
+    <div class="pnum">3</div>
+    <div>
+      <div class="ptitle">Install it — steps 1–3</div>
+      <div class="psub">The actual install: unzip, run the installer, add DevChat to your phone.</div>
     </div>
   </div>
 
@@ -603,8 +650,7 @@
     <li>Makes sure Python and Devin are ready — if anything's missing, it stops and tells you exactly what to fix.</li>
     <li>Sets up everything the app needs, in its own private space — it won't touch anything else on your computer.</li>
     <li>Turns DevChat on every time you log in — no windows, no effort, it's just always there.</li>
-    <li>Finds the tunnel you set up above and connects it — if neither is ready, it points you back here and lets you pick anyway.</li>
-    <li>Opens a friendly <b>setup page</b> in your browser to walk you through the last details.</li>
+    <li>Opens the <b>setup wizard</b> in your browser — it installs Devin if needed, connects your tunnel (ngrok or Cloudflare), and gives you the phone link.</li>
   </ol></div>
 
   <h2>Step 3 — on your phone</h2>

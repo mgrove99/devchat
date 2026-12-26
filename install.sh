@@ -64,6 +64,20 @@ launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load "$PLIST"
 ok "Bridge registered and started on port $PORT"
 
+step "Always-on (optional)"
+FV="$(fdesetup status 2>/dev/null || true)"
+AL="$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true)"
+if [ -n "$AL" ] && ! printf '%s' "$FV" | grep -qi "on"; then
+  ok "Automatic login is on and FileVault is off — DevChat comes back after a reboot."
+else
+  warn "After a reboot this Mac waits at the login screen — DevChat won't answer."
+  printf '%s' "$FV" | grep -qi "on" \
+    && warn "FileVault is on: System Settings → Privacy & Security → FileVault → Turn Off."
+  [ -z "$AL" ] \
+    && warn "Automatic login is off: System Settings → Users & Groups → 'Automatically log in as'."
+  warn "Optional — skip it if this Mac never reboots unattended."
+fi
+
 step "Phone access (tunnel)"
 warn "The setup wizard can install and auto-start ngrok for you —"
 warn "have your ngrok authtoken handy (dashboard.ngrok.com → Your Authtoken)."

@@ -278,10 +278,25 @@ def _worker():
                         sid = runner.latest_session_id(workspace)
                         if sid:
                             store.set_chat(chat_id, session_id=sid)
+                            session_id = sid
                     spoken = runner.extract_spoken(reply)
                     store.append_msg("devin", reply, chat_id)
                     store.set_chat(chat_id, last_spoken=spoken)
                     _set_job(jid, status="done", text=reply, spoken=spoken)
+                    # Mode-lock watchdog: the session ended up read-only
+                    # (agent profile in the session DB, or the reply
+                    # admitting it can't write) while the UI is in a
+                    # write mode → repair into a fresh chat.
+                    if mode not in ("ask", "plan"):
+                        agent_mode = runner.session_agent_mode(session_id)
+                        if agent_mode in ("ask", "plan") or runner.LOCK_RE.search(reply):
+                            # Runs two extra turns (handoff + probe) —
+                            # off-thread so the send queue isn't blocked.
+                            threading.Thread(
+                                target=_repair_mode_lock,
+                                args=(chat_id, mode, model, workspace),
+                                daemon=True,
+                            ).start()
                 elif res.get("cancelled"):
                     _set_job(jid, status="cancelled", error=res["error"])
                 else:
@@ -295,6 +310,80 @@ def _worker():
             _set_job(jid, done_at=time.time())
             _queue.task_done()
             _drain_deferred(chat_id)
+
+
+def _repair_mode_lock(chat_id, mode, model, workspace):
+    """The CLI session is stuck in a read-only profile while the UI is in
+    a write mode — un-sticking from the same session is unreliable, so:
+    warn, ask the old session for a handoff summary (read-only work, so
+    the lock doesn't block it), spin a fresh chat in bypass, probe that
+    tools actually work, then transplant the transcript across."""
+    store.append_msg(
+        "note",
+        "⚠ This chat lost its write tools — DevChat is repairing it automatically…",
+        chat_id,
+        warn=True,
+    )
+    old = next((c for c in store.get("chats") or [] if c.get("id") == chat_id), {})
+    old_sid = old.get("session_id")
+    handoff = ""
+    if old_sid:
+        res = runner.run_turn(
+            runner.build_prompt(
+                "[DevChat bridge repair] This session lost its write tools and "
+                "is being replaced. No tools needed — just reply with a short "
+                "handoff summary: what we were doing, what's done, what remains.",
+                "bypass",
+            ),
+            cwd=workspace,
+            session_id=old_sid,
+            mode="bypass",
+            model=model,
+            timeout=180,
+        )
+        if res.get("ok"):
+            handoff = res["text"]
+    newc = store.new_chat()
+    new_id = newc["id"]
+    store.set_state(mode=mode)
+    sid2 = None
+    probe = runner.run_turn(
+        runner.build_prompt(
+            "[DevChat bridge repair probe] A previous chat session lost its "
+            "write tools. Confirm this session has working tools by replying "
+            "with the single word 'ready'."
+            + ("\n\nHandoff from the previous session:\n" + handoff if handoff else ""),
+            "bypass",
+        ),
+        cwd=workspace,
+        session_id=None,
+        mode="bypass",
+        model=model,
+        timeout=180,
+    )
+    if probe.get("ok") and not runner.LOCK_RE.search(probe["text"]):
+        sid2 = runner.latest_session_id(workspace)
+        if sid2:
+            store.set_chat(new_id, session_id=sid2)
+        store.append_msg("devin", "✅ Repaired — this chat has working tools. Continue here.", new_id)
+    else:
+        store.append_msg(
+            "note",
+            "⚠ Repair probe didn't confirm working tools — the new chat may still be limited.",
+            new_id,
+            warn=True,
+        )
+    prior = (old.get("transcript") or [])[-store.MAX_TRANSCRIPT:]
+    cur = next((c for c in store.get("chats") or [] if c.get("id") == new_id), {})
+    merged = (prior + (cur.get("transcript") or []))[-store.MAX_TRANSCRIPT:]
+    store.set_chat(new_id, transcript=merged)
+    row = next((r for r in store.chats_list() if r["id"] == new_id), {})
+    store.append_msg(
+        "note",
+        "🔧 Repaired — continue in %s." % (row.get("title") or new_id),
+        chat_id,
+        warn=True,
+    )
 
 
 def _ensure_worker():
@@ -1274,6 +1363,50 @@ def _ngrok_public_url():
     return None
 
 
+def _always_on_status():
+    """Would this machine get back to answering on its own after a reboot?
+    The bridge task/agent starts at login, so that only helps if the OS
+    actually logs in — automatic login enabled, and on macOS FileVault
+    off (it demands a password before the login screen is even usable)."""
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon",
+            ) as k:
+                val, _ = winreg.QueryValueEx(k, "AutoAdminLogon")
+            return {"auto_login": val == "1", "auto_login_known": True}
+        except Exception:
+            return {"auto_login": None, "auto_login_known": False}
+    if sys.platform == "darwin":
+        filevault = None
+        try:
+            cp = subprocess.run(
+                ["fdesetup", "status"],
+                capture_output=True, text=True, timeout=5,
+            )
+            filevault = "on" in (cp.stdout or "").lower()
+        except Exception:
+            pass
+        try:
+            cp = subprocess.run(
+                ["defaults", "read",
+                 "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"],
+                capture_output=True, text=True, timeout=5,
+            )
+            autologin = bool((cp.stdout or "").strip())
+        except Exception:
+            autologin = False
+        return {
+            "auto_login": autologin and filevault is False,
+            "auto_login_known": filevault is not None or autologin,
+            "autologin_user": autologin,
+            "filevault_on": filevault,
+        }
+    return {"auto_login": None, "auto_login_known": False}
+
+
 def _env_status():
     return {
         "os": "windows" if os.name == "nt" else ("mac" if sys.platform == "darwin" else "linux"),
@@ -1283,6 +1416,7 @@ def _env_status():
         "ngrok_authed": _ngrok_authed(),
         "ngrok_url": _ngrok_public_url(),
         "cloudflared_installed": bool(shutil.which("cloudflared")),
+        "always_on": _always_on_status(),
     }
 
 

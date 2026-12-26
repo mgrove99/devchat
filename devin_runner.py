@@ -48,18 +48,44 @@ MODE_KEYS = {m["key"] for m in MODES}
 DEFAULT_MODE = "bypass"
 
 # --permission-mode flag value per picker key (CLI accepts: normal,
-# accept-edits, smart, dangerous, autonomous). Every picker mode gets
-# dangerous — tools stay fully available at all times; ask/plan only
-# prepend their slash command so the agent chooses not to act.
+# accept-edits, smart, dangerous, autonomous).
 PERMISSION_FLAG = {
-    "ask": "dangerous",
-    "plan": "dangerous",
-    "normal": "dangerous",
-    "accept-edits": "dangerous",
-    "smart": "dangerous",
+    "ask": "normal",
+    "plan": "normal",
+    "normal": "normal",
+    "accept-edits": "accept-edits",
+    "smart": "smart",
     "bypass": "dangerous",
-    "autonomous": "dangerous",
+    "autonomous": "autonomous",
 }
+
+# Slash command that both switches the session's mode AND runs the rest
+# of the line as a prompt (per CLI docs: "with a prompt they switch and
+# then run it under the new mode"). Prepended on every turn so a session
+# stuck in a read-only profile (the /ask mode-switch incident) snaps back
+# to the UI-selected mode instead of staying tool-locked. /ask is the
+# documented oneshot; /code is the write-code mode (normal/accept-edits
+# were folded into it); /autonomous can't take a prompt so it rides /code
+# plus the --sandbox/--permission-mode flags.
+MODE_PREFIX = {
+    "ask": "/ask",
+    "plan": "/plan",
+    "normal": "/code",
+    "accept-edits": "/code",
+    "smart": "/smart",
+    "bypass": "/bypass",
+    "autonomous": "/code",
+}
+
+# Reply-text backstop for a tool-locked session: the agent admitting it
+# can't write. Only checked when the UI mode is a write mode — in
+# ask/plan these phrases are expected, not a fault.
+LOCK_RE = re.compile(
+    r"(don['’]?t|do not) have (the )?tools"
+    r"|read[- ]only (mode|session|profile|tools)"
+    r"|can(['’]?t|not) (make|perform) (any )?(changes|edits|writes)",
+    re.IGNORECASE,
+)
 
 SPOKEN_SUFFIX = (
     "\n\n[Bridge formatting note — applies to every reply: give your full normal "
@@ -87,9 +113,13 @@ def _clean(text):
 
 
 def build_prompt(text, mode):
+    """Re-assert the UI-selected mode on every message: prepend the
+    mode's slash command so the session's agent profile follows the
+    picker even if a previous turn left it in a read-only profile."""
     prompt = text.strip()
-    if mode in ("ask", "plan") and not prompt.lower().startswith("/"):
-        prompt = f"/{mode} " + prompt
+    cmd = MODE_PREFIX.get(mode)
+    if cmd and not prompt.lower().startswith("/"):
+        prompt = f"{cmd} {prompt}"
     return prompt + SPOKEN_SUFFIX
 
 
@@ -261,6 +291,30 @@ SESSIONS_DB = os.path.join(
     "cli",
     "sessions.db",
 )
+
+
+def session_agent_mode(session_id):
+    """The session's stored agent mode ('ask'/'plan'/'bypass'/…) from the
+    CLI's session DB. Authoritative tool-lock signal: 'ask' or 'plan'
+    here while the UI shows a write mode means the session is read-only."""
+    if not session_id:
+        return None
+    try:
+        db = sqlite3.connect(
+            "file:%s?mode=ro" % SESSIONS_DB.replace("\\", "/"),
+            uri=True,
+            timeout=1,
+        )
+        try:
+            row = db.execute(
+                "select agent_mode from sessions where id=?",
+                (session_id,),
+            ).fetchone()
+        finally:
+            db.close()
+    except Exception:
+        return None
+    return row[0] if row else None
 
 
 def session_activity(session_id):

@@ -212,6 +212,22 @@ if ($tunnel -eq "ngrok") {
     } else { Warn "cloudflared not on PATH — install it, then register DevChatTunnel manually." }
 }
 
+Step "Always-on (optional)"
+$autoLogon = $null
+try {
+    $autoLogon = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" `
+        -Name AutoAdminLogon -ErrorAction Stop).AutoAdminLogon
+} catch {}
+if ($autoLogon -eq "1") {
+    Ok "Automatic login is on — DevChat comes back by itself after a reboot."
+} else {
+    Warn "Automatic login is OFF. After a reboot or sign-out this PC waits at the"
+    Warn "sign-in screen, and DevChat won't answer until you log in yourself."
+    Warn "Optional fix: Win+R -> netplwiz -> uncheck 'Users must enter a user name"
+    Warn "and password to use this computer' -> confirm your password."
+    Warn "Skippable — set it up anytime and re-run this installer to re-check."
+}
+
 Step "Start + finish"
 Start-ScheduledTask -TaskName "DevChatBridge" -ErrorAction SilentlyContinue
 $up = $false

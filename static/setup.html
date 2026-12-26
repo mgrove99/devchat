@@ -88,6 +88,12 @@
   </div>
 
   <div class="card">
+    <h2>Always-on <span id="aoPill" class="pill off">checking…</span></h2>
+    <div class="hint">DevChat can only answer if this computer is logged in and the bridge is running.</div>
+    <div id="aoBody" class="hint"></div>
+  </div>
+
+  <div class="card">
     <button id="save">Save setup</button>
     <div id="msg" class="msg"></div>
   </div>
@@ -142,6 +148,44 @@ function renderEnv(e) {
     tp.textContent = e.ngrok_url; tp.className = "pill ok";
   } else if (e.ngrok_installed && e.ngrok_authed) {
     tp.textContent = "ngrok ready"; tp.className = "pill ok";
+  }
+  renderAlwaysOn(e);
+}
+
+function renderAlwaysOn(e) {
+  const pill = $("aoPill"), body = $("aoBody"), ao = e.always_on || {};
+  if (ao.auto_login === true) {
+    pill.textContent = "ready"; pill.className = "pill ok";
+    body.textContent = "This computer logs itself in after a reboot — DevChat comes back on its own.";
+    return;
+  }
+  pill.textContent = ao.auto_login_known ? "needs setup" : "unknown";
+  pill.className = "pill off";
+  if (e.os === "windows") {
+    body.innerHTML =
+      "Without automatic login, this PC waits at the sign-in screen after a reboot or sign-out — " +
+      "DevChat won't answer until you log in yourself.<br><br>" +
+      "<b>Optional fix:</b> press Win+R, run <code>netplwiz</code>, uncheck " +
+      "<i>Users must enter a user name and password to use this computer</i>, and confirm your password. " +
+      "You can skip this and do it anytime — re-running the installer just re-checks it.";
+  } else if (e.os === "mac") {
+    const bits = [];
+    if (ao.filevault_on) {
+      bits.push("FileVault is <b>on</b> — it demands a password before macOS can log in, so DevChat " +
+        "can't answer after a reboot. Turn it off in System Settings → Privacy &amp; Security → FileVault.");
+    }
+    if (!ao.autologin_user) {
+      bits.push("Automatic login is <b>off</b> — enable it in System Settings → Users &amp; Groups → " +
+        "<i>Automatically log in as</i>.");
+    }
+    if (!bits.length) bits.push("Couldn't read the login settings — check System Settings manually.");
+    body.innerHTML = bits.join("<br><br>") +
+      "<br><br><b>Optional</b> — skip if this Mac never reboots unattended. " +
+      "Re-running the installer re-checks it anytime.";
+  } else {
+    body.textContent =
+      "Make sure this machine logs in automatically (display manager autologin) so DevChat " +
+      "comes back after a reboot. Optional — skip it if the machine stays logged in.";
   }
 }
 
