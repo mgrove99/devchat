@@ -112,7 +112,7 @@
 
   <div id="menuSheet" class="sheet-veil" hidden>
     <div class="sheet set-sheet" role="dialog" aria-label="Settings">
-      <div class="sheet-title">Settings<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
+      <div class="sheet-title">Settings<button id="setHelpBtn" class="set-help-i" type="button" aria-label="Settings help">i</button><button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
       <div class="set-grid">
         <button id="fontBtn" class="mini-btn set-btn" type="button" aria-label="Text size">
           <span class="set-ico" aria-hidden="true"><span class="f-sm">a</span><span class="f-lg">A</span></span>
@@ -166,6 +166,25 @@
           <span class="about-sub">Voice bridge for Devin CLI</span>
           <span id="aboutVer" class="about-ver">…</span>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="setHelpSheet" class="sheet-veil" hidden>
+    <div class="sheet" role="dialog" aria-label="Settings help">
+      <div class="sheet-title">What each button does<button class="mini-btn sheet-x" type="button" title="Close">✕</button></div>
+      <div class="set-help-list">
+        <div class="sh-row"><span class="sh-n">1</span><span class="sh-t"><b>Text size</b> — make the chat text bigger or smaller with − / +.</span></div>
+        <div class="sh-row"><span class="sh-n">2</span><span class="sh-t"><b>Width</b> — widen the chat column; past 100% the page scrolls sideways.</span></div>
+        <div class="sh-row"><span class="sh-n">3</span><span class="sh-t"><b>Devin activity</b> — the floating progress bubble: show/hide, border width, transparency, color, done timer.</span></div>
+        <div class="sh-row"><span class="sh-n">4</span><span class="sh-t"><b>Re-mic</b> — when On, the mic reopens by itself after Devin finishes speaking.</span></div>
+        <div class="sh-row"><span class="sh-n">5</span><span class="sh-t"><b>Problem</b> — the doctor: checks the connection and Devin's health, shows a live log, offers fixes.</span></div>
+        <div class="sh-row"><span class="sh-n">6</span><span class="sh-t"><b>Scrollbars</b> — always-on or auto-dim, fade speed, dim level, width, color.</span></div>
+        <div class="sh-row"><span class="sh-n">7</span><span class="sh-t"><b>Usage</b> — Devin's daily/weekly usage and which numbers show in the chat corner.</span></div>
+        <div class="sh-row"><span class="sh-n">8</span><span class="sh-t"><b>Finished chime</b> — a sound when Devin finishes. Blue tile = on; tap to toggle.</span></div>
+        <div class="sh-row"><span class="sh-n">9</span><span class="sh-t"><b>Chime sound</b> — pick the sound; tap to hear it, Save keeps it.</span></div>
+        <div class="sh-row"><span class="sh-n">10</span><span class="sh-t"><b>Send feedback</b> — report a problem or suggestion; view previous tickets and reply in-thread. Replies badge the ⋮ button.</span></div>
+        <div class="sh-row"><span class="sh-n">11</span><span class="sh-t"><b>Version</b> — which DevChat build you're running.</span></div>
       </div>
     </div>
   </div>

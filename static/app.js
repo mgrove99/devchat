@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "1.0";
+const APP_VERSION = "142";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -2629,6 +2629,11 @@ function applyWidth() {
   updateRailX();
 }
 menuBtn.onclick = () => { menuSheet.hidden = false; };
+/* Circled-i next to the Settings title — opens the what-each-button-does
+   sheet so users have a reminder without leaving the app. */
+const setHelpSheet = $("setHelpSheet");
+$("setHelpBtn").onclick = (e) => { e.stopPropagation(); setHelpSheet.hidden = false; };
+setHelpSheet.onclick = (e) => { if (e.target === setHelpSheet) setHelpSheet.hidden = true; };
 fontDown.onclick = () => { chatFs = Math.max(0.5, chatFs - 0.05); applyFont(); };
 fontUp.onclick = () => { chatFs = Math.min(2, chatFs + 0.05); applyFont(); };
 wDown.onclick = () => { chatW = Math.max(30, chatW - 1); applyWidth(); };

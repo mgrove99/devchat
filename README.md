@@ -8,7 +8,7 @@ A tiny helper app (the *bridge*) runs on your computer, and your phone
 reaches it through a secure tunnel (**ngrok** — or Cloudflare if you own a
 domain). It's the same Devin you already use, so everything stays in sync.
 
-**v1.0** · Android phones (iPhone users: use the official Devin app instead).
+**v142** · Android phones (iPhone users: use the official Devin app instead).
 
 ## How it works
 

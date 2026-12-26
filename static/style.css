@@ -620,6 +620,23 @@ body { display: flex; flex-direction: column; }
   color: var(--dim);
 }
 .sheet-x:active { color: var(--txt); }
+/* Circled-i help — same affordance as AccessHub's info tip buttons. */
+.set-help-i {
+  flex: none; margin-left: auto; width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid var(--dim); background: none; color: var(--dim);
+  font-size: 11px; font-weight: 800; font-style: italic; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.set-help-i:active { color: var(--txt); border-color: var(--txt); }
+.set-help-list { display: flex; flex-direction: column; gap: 7px; }
+.set-help-list .sh-row { display: flex; gap: 9px; align-items: baseline; }
+.set-help-list .sh-n {
+  flex: none; width: 18px; height: 18px; border-radius: 50%;
+  background: #182b46; color: var(--accent); font-size: 10px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.set-help-list .sh-t { font-size: 12.5px; color: var(--txt); line-height: 1.35; }
+.set-help-list .sh-t b { color: var(--accent); }
 .pick-row {
   display: flex; flex-direction: column; gap: 3px; width: 100%;
   text-align: left; background: var(--panel-2); color: var(--txt);
