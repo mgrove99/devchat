@@ -11,7 +11,8 @@ $dist   = Join-Path $root "dist"
 $stage  = Join-Path $dist "stage"
 $appDir = Join-Path $stage "devchat"
 # Product version for the zip name — bump when cutting a new release
-# (v1.0 tag = "1.0"). VERSION file stays the app build number.
+# (v1.0 tag = "1.0"). Must match the VERSION file, which the phone's
+# update check compares against the latest GitHub release tag.
 $productVersion = "1.0"
 $zip    = Join-Path $dist "DevChat-$productVersion.zip"
 
@@ -35,7 +36,9 @@ Copy-Item (Join-Path $root "static") (Join-Path $appDir "static") -Recurse
 Copy-Item (Join-Path $dist "START HERE.html")        (Join-Path $stage "START HERE.html")
 # Stamp the version badge in the staged guide (between <!--ver--> markers)
 # so the shipped page always shows the zip's own version + build number.
-$build = (Get-Content (Join-Path $root "VERSION") -Raw).Trim()
+$build = [regex]::Match(
+    (Get-Content (Join-Path $root "static\app.js") -Raw),
+    'APP_VERSION\s*=\s*"([^"]+)"').Groups[1].Value
 $guide = Join-Path $stage "START HERE.html"
 (Get-Content $guide -Raw) -replace '(?s)<!--ver-->.*?<!--/ver-->', `
     "<!--ver-->START HERE.html · v$productVersion · build $build<!--/ver-->" |
