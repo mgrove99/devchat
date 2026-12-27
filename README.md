@@ -13,6 +13,12 @@ domain). It's the same Devin you already use, so everything stays in sync.
 **→ [Start Here guide](https://mgrove99.github.io/devchat/)** — the full setup
 walkthrough with one-line installers. Start there.
 
+## Demo
+
+https://github.com/mgrove99/devchat/raw/main/assets/Devchat-android.mp4
+
+DevChat on Android — voice in, voice out, live while Devin works.
+
 ## How it works
 
 ```
