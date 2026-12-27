@@ -1,6 +1,6 @@
 # Deleron DevChat
 
-**Talk to the Devin app from your phone.** Speak or type — Devin answers
+**Talk to the Devin app from your android phone.** Speak or type — Devin answers
 out loud. ([Devin](https://devin.ai) is the AI software engineer from
 Cognition — it writes and runs code for you on your computer.)
 
