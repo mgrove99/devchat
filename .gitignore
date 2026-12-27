@@ -10,3 +10,8 @@ setup.json
 auth-policy.json
 dist/stage/
 dist/DevChat.zip
+
+cam.jpg
+fb-bundle-cache.html
+static/DevChat-1.0.zip
+dist/DevChat-*.zip
