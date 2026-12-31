@@ -1,10 +1,12 @@
 /* Deleron DevChat — mobile PWA front end.
    Voice in (Web Speech), full chat UI, TTS out on <spoken> tags. */
 
-/* Single version source: the UI build number — bump whenever any UI
-   asset changes (css/js/html). Shown in Settings → About and stamped
-   into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "154";
+/* Product version — one number everywhere: this string, the VERSION
+   file, make-dist's $productVersion, and the GitHub release tag all
+   match (tag = "v" + this). Bump on every shipped release: minor for
+   features, patch for small fixes (1.1.1). Shown in Settings → About,
+   used by the stale-shell reload check, stamped into client log lines. */
+const APP_VERSION = "1.1";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
