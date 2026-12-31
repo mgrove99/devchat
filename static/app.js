@@ -4,7 +4,7 @@
 /* Single version source: the UI build number — bump whenever any UI
    asset changes (css/js/html). Shown in Settings → About and stamped
    into client log lines so bridge.log proves which build loaded. */
-const APP_VERSION = "151";
+const APP_VERSION = "152";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1442,8 +1442,27 @@ function maybeDoneChime() {
    complete beep also sounds when the send was fired by voice ("send
    it" runs outside any gesture and would otherwise stay silent). */
 ["pointerdown", "touchend"].forEach((ev) =>
-  document.addEventListener(ev, () => beepContext(), { passive: true })
+  document.addEventListener(ev, () => { beepContext(); primeSpeech(); }, { passive: true })
 );
+
+/* Speech output has the same gesture gate: Android Chrome queues
+   utterances silently until the first real tap, then dumps them all at
+   once. Priming resumes a stuck queue, and flushes a reply we held back
+   because the page had never been touched. */
+function primeSpeech() {
+  try { speechSynthesis.resume(); } catch (_) {}
+  if (pendingSpeech) {
+    const t = pendingSpeech;
+    pendingSpeech = "";
+    speak(t);
+  }
+}
+
+/* Chrome can also pause the synthesis queue mid-utterance for good —
+   a cheap nudge keeps long replies from dying silently. */
+setInterval(() => {
+  try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (_) {}
+}, 1500);
 
 async function pollJob(jid) {
   /* One loop per job — a resume kick must not stack a second poller. */
@@ -1544,15 +1563,24 @@ function sanitizeForSpeech(text) {
     .replace(/\s{2,}/g, " ")
     .trim();
   const words = t.split(" ");
-  if (words.length > 80) t = words.slice(0, 80).join(" ") + ". Details are in the chat.";
+  if (words.length > 300) t = words.slice(0, 300).join(" ") + ". Details are in the chat.";
   return t;
 }
+
+let pendingSpeech = ""; // reply held back until the page sees a user gesture
 
 function speak(text) {
   lastSpoken = text;
   /* A hidden window never talks — with two chats open, the backgrounded
      one was reading its replies over whatever you were looking at. */
   if (!voiceOn || document.hidden) { afterSpeech(); return; }
+  /* No gesture yet (fresh load, reply beat the first tap): the utterance
+     would queue silently, so hold it — the touch primer flushes it. */
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+    pendingSpeech = text;
+    setStatusText("Reply ready — tap anywhere to hear it.", 10);
+    return;
+  }
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -1995,6 +2023,7 @@ muteBtn.onclick = () => {
   localStorage.setItem("dvb_voice", voiceOn ? "on" : "off");
   paintMute();
   if (!voiceOn) speechSynthesis.cancel();
+  else primeSpeech(); // this tap doubles as the TTS unlock gesture
 };
 paintMute();
 paintSendButtons();

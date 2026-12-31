@@ -90,10 +90,13 @@ LOCK_RE = re.compile(
 SPOKEN_SUFFIX = (
     "\n\n[Bridge formatting note — applies to every reply: give your full normal "
     "technical answer first (code, tables, paths, links all fine — it renders in "
-    "the chat UI). Then, on the very last line, add a one or two sentence "
-    "plain-English spoken summary wrapped exactly in <spoken>...</spoken> tags. "
-    "Inside the tags: no URLs, no file paths, no markdown symbols, no code — "
-    "just words a person can listen to.]"
+    "the chat UI). Then, on the very last line, add a spoken version wrapped "
+    "exactly in <spoken>...</spoken> tags. The spoken version must cover "
+    "EVERYTHING your reply says — same information, same order — written as "
+    "natural conversation a person can listen to: no URLs, no file paths, no "
+    "markdown symbols, no code, no tables. Instead of reading those "
+    "literally, describe them in words (for example, 'the details are in "
+    "the chat' or explain a command in plain English).]"
 )
 
 
