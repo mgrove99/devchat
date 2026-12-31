@@ -1,12 +1,13 @@
 /* Deleron DevChat — mobile PWA front end.
    Voice in (Web Speech), full chat UI, TTS out on <spoken> tags. */
 
-/* Product version — one number everywhere: this string, the VERSION
-   file, make-dist's $productVersion, and the GitHub release tag all
-   match (tag = "v" + this). Bump on every shipped release: minor for
-   features, patch for small fixes (1.1.1). Shown in Settings → About,
-   used by the stale-shell reload check, stamped into client log lines. */
-const APP_VERSION = "1.1";
+/* Product version shown in Settings → About: "<release> <dev-build>"
+   e.g. "1.1 3". The release part always matches the VERSION file, the
+   dist zip, and the latest GitHub tag. The dev-build tail bumps on
+   every local iteration and resets when a new release ships — dev
+   builds stay local until the maintainer confirms them, then get pushed and
+   released under a clean tag. Stamped into client log lines too. */
+const APP_VERSION = "1.1 1";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1461,9 +1462,20 @@ function primeSpeech() {
 }
 
 /* Chrome can also pause the synthesis queue mid-utterance for good —
-   a cheap nudge keeps long replies from dying silently. */
+   a cheap nudge keeps long replies from dying silently. A pending-but-
+   not-speaking queue that survives two checks is logged as stuck so
+   bridge.log can show the platform truly isn't playing. */
+let ttsStuckLogged = false;
 setInterval(() => {
-  try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (_) {}
+  try {
+    if (speechSynthesis.paused) {
+      speechSynthesis.resume();
+      xlog("tts watchdog: resumed paused queue");
+    }
+    if (speechSynthesis.pending && !speechSynthesis.speaking && !speechSynthesis.paused) {
+      if (!ttsStuckLogged) { ttsStuckLogged = true; xlog("tts stuck: utterance pending, engine not speaking"); }
+    } else ttsStuckLogged = false;
+  } catch (_) {}
 }, 1500);
 
 async function pollJob(jid) {
@@ -1487,6 +1499,8 @@ async function pollJob(jid) {
           return;
         }
         const spoken = j.spoken || sanitizeForSpeech(j.text || "");
+        xlog("job done: reply=" + (j.text || "").length + "ch spoken=" +
+             (j.spoken ? "tag" : "fallback") + " len=" + spoken.length);
         if (spoken) speak(spoken);
         else afterSpeech();
         return;
@@ -1573,6 +1587,13 @@ let pendingSpeech = ""; // reply held back until the page sees a user gesture
 
 function speak(text) {
   lastSpoken = text;
+  /* Diagnose in bridge.log: every gate's state at the moment speech was
+     requested, then the utterance lifecycle. Silent replies have to
+     leave a trace. */
+  const ua = navigator.userActivation ? navigator.userActivation.hasBeenActive : "?";
+  xlog("speak: voice=" + voiceOn + " hid=" + document.hidden + " ua=" + ua +
+       " ss[spk=" + speechSynthesis.speaking + " pend=" + speechSynthesis.pending +
+       " paus=" + speechSynthesis.paused + "] len=" + (text || "").length);
   /* A hidden window never talks — with two chats open, the backgrounded
      one was reading its replies over whatever you were looking at. */
   if (!voiceOn || document.hidden) { afterSpeech(); return; }
@@ -1587,9 +1608,21 @@ function speak(text) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.02;
-    u.onend = u.onerror = () => afterSpeech();
+    u.onstart = () => xlog("speak: utterance started");
+    u.onend = () => { xlog("speak: utterance ended"); afterSpeech(); };
+    u.onerror = (e) => { xlog("speak: utterance error " + (e.error || "?")); afterSpeech(); };
     speechSynthesis.speak(u);
-  } catch (_) { afterSpeech(); }
+    /* Belt-and-suspenders for engines that accept the utterance but sit
+       paused — if it hasn't started in a beat, nudge once. */
+    setTimeout(() => {
+      try {
+        if (speechSynthesis.pending && !speechSynthesis.speaking) {
+          speechSynthesis.resume();
+          xlog("speak: nudged pending queue");
+        }
+      } catch (_) {}
+    }, 800);
+  } catch (e) { xlog("speak: throw " + e); afterSpeech(); }
 }
 
 function afterSpeech() {
