@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 163";
+const APP_VERSION = "1.2 164";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");

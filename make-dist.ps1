@@ -13,7 +13,7 @@ $appDir = Join-Path $stage "devchat"
 # Product version for the zip name — bump when cutting a new release
 # (v1.0 tag = "1.0"). Must match the VERSION file, which the phone's
 # update check compares against the latest GitHub release tag.
-$productVersion = "1.1"
+$productVersion = "1.2"
 $zip    = Join-Path $dist "DevChat-$productVersion.zip"
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
