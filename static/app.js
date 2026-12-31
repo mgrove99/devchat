@@ -1,13 +1,14 @@
 /* Deleron DevChat — mobile PWA front end.
    Voice in (Web Speech), full chat UI, TTS out on <spoken> tags. */
 
-/* Product version shown in Settings → About: "<release> <dev-build>"
-   e.g. "1.1 3". The release part always matches the VERSION file, the
-   dist zip, and the latest GitHub tag. The dev-build tail bumps on
-   every local iteration and resets when a new release ships — dev
-   builds stay local until the maintainer confirms them, then get pushed and
-   released under a clean tag. Stamped into client log lines too. */
-const APP_VERSION = "1.1 1";
+/* Product version shown in Settings → About: "<release> <build>"
+   e.g. "1.1 155". The release part always matches the VERSION file,
+   the dist zip, and the latest GitHub tag; the tail is the internal
+   build counter — it never resets, it just keeps climbing every local
+   iteration so a new build is obvious on his phone. Dev builds stay
+   local until the maintainer confirms them, then ship under a clean tag.
+   Stamped into client log lines too. */
+const APP_VERSION = "1.1 155";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
