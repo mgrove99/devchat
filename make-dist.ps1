@@ -40,8 +40,9 @@ $build = [regex]::Match(
     (Get-Content (Join-Path $root "static\app.js") -Raw),
     'APP_VERSION\s*=\s*"([^"]+)"').Groups[1].Value
 $guide = Join-Path $stage "START HERE.html"
+$buildTail = ($build -replace '^\S+\s+', '')  # APP_VERSION tail only — "1.2 164" → "164"
 (Get-Content $guide -Raw) -replace '(?s)<!--ver-->.*?<!--/ver-->', `
-    "<!--ver-->START HERE.html · v$productVersion · build $build<!--/ver-->" `
+    "<!--ver-->START HERE.html · v$productVersion · build $buildTail<!--/ver-->" `
     -replace '(<span class="a-ver">)v[^<]*(</span>)', "`${1}v$productVersion`${2}" |
     Set-Content $guide -Encoding utf8
 Copy-Item (Join-Path $root "static\install-android.jpg") (Join-Path $stage "install-android.jpg")
