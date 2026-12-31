@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 162";
+const APP_VERSION = "1.1 163";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1623,8 +1623,8 @@ function paintSpeakPill() {
      so the symbols are drawn with CSS shapes instead: two bars = pause,
      a triangle = play. Always the pill's color, on every platform. */
   speakPill.innerHTML = speechPaused
-    ? '<span style="display:inline-block;width:0;height:0;margin-left:3px;border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:12px solid #dbe4ff"></span>'
-    : '<span style="display:inline-flex;gap:5px"><i style="width:5px;height:15px;background:#dbe4ff;border-radius:1px"></i><i style="width:5px;height:15px;background:#dbe4ff;border-radius:1px"></i></span>';
+    ? '<span style="display:inline-block;width:0;height:0;margin-left:4px;border-top:10px solid transparent;border-bottom:10px solid transparent;border-left:15px solid #dbe4ff"></span>'
+    : '<span style="display:inline-flex;gap:6px"><i style="width:6px;height:18px;background:#dbe4ff;border-radius:1px"></i><i style="width:6px;height:18px;background:#dbe4ff;border-radius:1px"></i></span>';
   speakPill.title = speechPaused ? "Resume readout" : "Pause readout";
   speakPill.classList.toggle("paused", speechPaused);
 }
