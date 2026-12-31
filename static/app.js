@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 160";
+const APP_VERSION = "1.1 161";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1619,7 +1619,9 @@ function chunkForSpeech(text) {
 
 function paintSpeakPill() {
   speakPill.hidden = !speechActive;
-  speakPill.textContent = speechPaused ? "▶" : "⏸";
+  /* \uFE0E forces text presentation — without it Android draws ⏸/▶ as
+     yellow emoji, ignoring the pill's color. */
+  speakPill.textContent = speechPaused ? "▶\uFE0E" : "⏸\uFE0E";
   speakPill.title = speechPaused ? "Resume readout" : "Pause readout";
   speakPill.classList.toggle("paused", speechPaused);
 }

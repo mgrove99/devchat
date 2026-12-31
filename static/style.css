@@ -533,14 +533,14 @@ body { display: flex; flex-direction: column; }
 .mute-btn .mute-l2.dim { color: var(--dim); }
 /* Floating pause pill — appears while a reply reads aloud; tap pauses
    instantly (cancel mid-sentence), tap again replays that sentence.
-   Blue-violet tint stands apart from the navy UI; translucent + blur
-   so text shows through; draggable anywhere (position persisted). */
+   Blue-violet tint stands apart from the navy UI; lightly transparent
+   (no blur — you can read straight through it); draggable anywhere
+   (position persisted). */
 .speak-pill {
   position: fixed; top: calc(env(safe-area-inset-top, 0px) + 76px); right: 12px; z-index: 44;
   width: 46px; height: 46px; border-radius: 50%; padding: 0;
-  border: 1.5px solid #7d9bff; background: rgba(63, 90, 190, .45);
+  border: 1.5px solid rgba(125, 155, 255, .8); background: rgba(63, 90, 190, .3);
   color: #dbe4ff; font-size: 15px; font-weight: 800;
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 0 12px rgba(110, 140, 255, .35);
   touch-action: none;
 }
