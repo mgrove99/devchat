@@ -657,14 +657,15 @@ body { display: flex; flex-direction: column; }
   color: var(--dim);
 }
 .sheet-x:active { color: var(--txt); }
-/* Circled-i help — same affordance as AccessHub's info tip buttons. */
+/* Circled-i help — same look as AccessHub's .info tip buttons: tiny
+   white ring, upright white letter, transparent fill. */
 .set-help-i {
-  flex: none; margin-left: auto; width: 22px; height: 22px; border-radius: 50%;
-  border: 1.5px solid var(--dim); background: none; color: var(--dim);
-  font-size: 11px; font-weight: 800; font-style: italic; line-height: 1;
+  flex: none; margin-left: auto; width: 0.7rem; height: 0.7rem; border-radius: 50%;
+  border: 1.5px solid #f4f7fb; background: none; color: #f4f7fb;
+  font-size: 0.48rem; font-weight: 700; line-height: 1;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.set-help-i:active { color: var(--txt); border-color: var(--txt); }
+.set-help-i:active { color: var(--accent); border-color: var(--accent); }
 .set-help-list { display: flex; flex-direction: column; gap: 7px; }
 .set-help-list .sh-row { display: flex; gap: 9px; align-items: baseline; }
 .set-help-list .sh-n {
