@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 159";
+const APP_VERSION = "1.1 160";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1593,6 +1593,7 @@ let pendingSpeech = ""; // reply held back until the page sees a user gesture
 let speechActive = false; // true for the life of an utterance — keeps the mic shut
 let speechQueue = [];     // sentence chunks — instant pause + sentence replay
 let speechIdx = 0;
+let speechGen = 0;        // bumps each session — stale chunk callbacks can't kill a new readout
 let speechPaused = false;
 
 /* Split the reply into per-sentence chunks. Pause = cancel mid-sentence
@@ -1661,10 +1662,17 @@ speakPill.onclick = () => {
   if (speechPaused) {
     speechPaused = false;
     paintSpeakPill();
-    playSpeechChunk(); // replay the sentence that was cut off
+    /* Android Chrome wedges its TTS queue after a mid-utterance cancel() —
+       resume() clears the stuck state, and the speak-after-cancel needs the
+       same beat the main speak() path uses, or the replay gets eaten. */
+    try { speechSynthesis.cancel(); speechSynthesis.resume(); } catch (_) {}
+    setTimeout(() => {
+      if (speechActive && !speechPaused) playSpeechChunk(); // replay the sentence that was cut off
+    }, 150);
   } else {
     speechPaused = true;
     speechSynthesis.cancel(); // instant silence mid-sentence
+    try { speechSynthesis.resume(); } catch (_) {} // clear the wedge cancel() leaves behind
     paintSpeakPill();
     xlog("speak: paused at chunk " + (speechIdx + 1) + "/" + speechQueue.length);
   }
@@ -1672,23 +1680,37 @@ speakPill.onclick = () => {
 
 function playSpeechChunk() {
   const i = speechIdx;
+  const gen = speechGen;
   const u = new SpeechSynthesisUtterance(speechQueue[i]);
   u.rate = 1.02;
-  u.onstart = () => xlog("speak: chunk " + (i + 1) + "/" + speechQueue.length);
+  let started = false, retried = false;
+  u.onstart = () => { started = true; xlog("speak: chunk " + (i + 1) + "/" + speechQueue.length); };
   u.onend = () => {
-    if (speechPaused || !speechActive) return;
+    if (gen !== speechGen || speechPaused || !speechActive) return;
     speechIdx++;
     if (speechIdx < speechQueue.length) playSpeechChunk();
     else endSpeech("utterance ended");
   };
   u.onerror = (e) => {
-    if (speechPaused) return;
+    if (gen !== speechGen || speechPaused) return;
     endSpeech("utterance error " + (e.error || "?"));
   };
   speechSynthesis.speak(u);
+  /* A wedged engine accepts speak() but never fires onstart — re-issue the
+     chunk once rather than sitting silent forever. */
+  setTimeout(() => {
+    if (started || retried || gen !== speechGen || !speechActive || speechPaused || speechIdx !== i) return;
+    retried = true;
+    xlog("speak: chunk " + (i + 1) + " stuck — re-issuing");
+    try { speechSynthesis.cancel(); speechSynthesis.resume(); } catch (_) {}
+    setTimeout(() => {
+      if (gen === speechGen && speechActive && !speechPaused && speechIdx === i) playSpeechChunk();
+    }, 150);
+  }, 1500);
 }
 
 function endSpeech(why) {
+  speechGen++;
   speechActive = false; speechPaused = false; speechQueue = [];
   paintSpeakPill();
   xlog("speak: " + why);
@@ -1697,7 +1719,8 @@ function endSpeech(why) {
 
 /* Kill all playback state — mute-off, stop-all, hidden, chat switch. */
 function stopSpeech() {
-  try { speechSynthesis.cancel(); } catch (_) {}
+  speechGen++;
+  try { speechSynthesis.cancel(); speechSynthesis.resume(); } catch (_) {}
   speechActive = false; speechPaused = false; speechQueue = []; pendingSpeech = "";
   paintSpeakPill();
 }
@@ -1730,6 +1753,7 @@ function speak(text) {
   if (rec) { try { rec.abort(); } catch (_) {} }
   speechQueue = chunkForSpeech(text);
   speechIdx = 0; speechPaused = false;
+  speechGen++;
   speechActive = true;
   paintSpeakPill();
   try {
