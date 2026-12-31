@@ -660,7 +660,9 @@ body { display: flex; flex-direction: column; }
 /* Circled-i help — same look as AccessHub's .info tip buttons: tiny
    white ring, upright white letter, transparent fill. */
 .set-help-i {
-  flex: none; margin-left: auto; width: 0.7rem; height: 0.7rem; border-radius: 50%;
+  flex: 0 0 auto; margin-left: auto; align-self: center;
+  width: 0.7rem !important; min-width: 0.7rem !important; max-width: 0.7rem;
+  height: 0.7rem !important; padding: 0 !important; border-radius: 50%;
   border: 1.5px solid #f4f7fb; background: none; color: #f4f7fb;
   font-size: 0.48rem; font-weight: 700; line-height: 1;
   display: inline-flex; align-items: center; justify-content: center;
