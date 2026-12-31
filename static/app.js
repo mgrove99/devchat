@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 155";
+const APP_VERSION = "1.1 156";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1585,6 +1585,7 @@ function sanitizeForSpeech(text) {
 }
 
 let pendingSpeech = ""; // reply held back until the page sees a user gesture
+let speechActive = false; // true for the life of an utterance — keeps the mic shut
 
 function speak(text) {
   lastSpoken = text;
@@ -1593,6 +1594,7 @@ function speak(text) {
      leave a trace. */
   const ua = navigator.userActivation ? navigator.userActivation.hasBeenActive : "?";
   xlog("speak: voice=" + voiceOn + " hid=" + document.hidden + " ua=" + ua +
+       " rec=" + (rec ? "live" : "off") +
        " ss[spk=" + speechSynthesis.speaking + " pend=" + speechSynthesis.pending +
        " paus=" + speechSynthesis.paused + "] len=" + (text || "").length);
   /* A hidden window never talks — with two chats open, the backgrounded
@@ -1605,25 +1607,38 @@ function speak(text) {
     setStatusText("Reply ready — tap anywhere to hear it.", 10);
     return;
   }
+  /* Android suppresses TTS entirely while SpeechRecognition holds the
+     mic — the utterance fires start/end events with zero audio (the
+     "silent playback" the log showed). Abort any live session and keep
+     the mic shut for the utterance's whole life; rec.onend's restart
+     is gated on speechActive, and afterSpeech re-mics if wanted. */
+  if (rec) { try { rec.abort(); } catch (_) {} }
+  speechActive = true;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1.02;
     u.onstart = () => xlog("speak: utterance started");
-    u.onend = () => { xlog("speak: utterance ended"); afterSpeech(); };
-    u.onerror = (e) => { xlog("speak: utterance error " + (e.error || "?")); afterSpeech(); };
-    speechSynthesis.speak(u);
-    /* Belt-and-suspenders for engines that accept the utterance but sit
-       paused — if it hasn't started in a beat, nudge once. */
+    u.onend = () => { speechActive = false; xlog("speak: utterance ended"); afterSpeech(); };
+    u.onerror = (e) => { speechActive = false; xlog("speak: utterance error " + (e.error || "?")); afterSpeech(); };
+    /* Chrome can eat an utterance queued in the same tick as cancel() —
+       a beat between them keeps the new one audible. */
     setTimeout(() => {
       try {
-        if (speechSynthesis.pending && !speechSynthesis.speaking) {
-          speechSynthesis.resume();
-          xlog("speak: nudged pending queue");
-        }
-      } catch (_) {}
-    }, 800);
-  } catch (e) { xlog("speak: throw " + e); afterSpeech(); }
+        speechSynthesis.speak(u);
+        /* Belt-and-suspenders for engines that accept the utterance but
+           sit paused — if it hasn't started in a beat, nudge once. */
+        setTimeout(() => {
+          try {
+            if (speechSynthesis.pending && !speechSynthesis.speaking) {
+              speechSynthesis.resume();
+              xlog("speak: nudged pending queue");
+            }
+          } catch (_) {}
+        }, 800);
+      } catch (e) { speechActive = false; xlog("speak: throw " + e); afterSpeech(); }
+    }, 60);
+  } catch (e) { speechActive = false; xlog("speak: throw " + e); afterSpeech(); }
 }
 
 function afterSpeech() {
@@ -1787,10 +1802,10 @@ function beginRecognition(SR) {
     /* A send was parked on this flush — the tail words are in the draft
        now; beep + hold a beat, then fire it out complete. */
     if (sendAfterFlush) fireFlushedSend();
-    if (wantListening && !micHold && !document.hidden) {
+    if (wantListening && !micHold && !document.hidden && !speechActive) {
       restartPending = true;
       setTimeout(() => {
-        if (wantListening && rec === r && !micHold && !document.hidden) tryStart();
+        if (wantListening && rec === r && !micHold && !document.hidden && !speechActive) tryStart();
         else restartPending = false;
         paintMicUI();
       }, 100);
@@ -2596,6 +2611,7 @@ document.addEventListener("visibilitychange", () => {
     hiddenAt = Date.now();
     stashDraft();
     speechSynthesis.cancel();
+    speechActive = false;
     clearTimeout(startTimer);
     restartPending = false;
     listening = false;
@@ -2603,7 +2619,7 @@ document.addEventListener("visibilitychange", () => {
     paintMicUI();
   } else {
     onAppResume();
-    if (wantListening && !listening && !restartPending && !micHold) {
+    if (wantListening && !listening && !restartPending && !micHold && !speechActive) {
       startMic();
     }
   }
