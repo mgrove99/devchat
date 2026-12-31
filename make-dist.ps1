@@ -41,7 +41,8 @@ $build = [regex]::Match(
     'APP_VERSION\s*=\s*"([^"]+)"').Groups[1].Value
 $guide = Join-Path $stage "START HERE.html"
 (Get-Content $guide -Raw) -replace '(?s)<!--ver-->.*?<!--/ver-->', `
-    "<!--ver-->START HERE.html · v$productVersion · build $build<!--/ver-->" |
+    "<!--ver-->START HERE.html · v$productVersion · build $build<!--/ver-->" `
+    -replace '(<span class="a-ver">)v[^<]*(</span>)', "`${1}v$build`${2}" |
     Set-Content $guide -Encoding utf8
 Copy-Item (Join-Path $root "static\install-android.jpg") (Join-Path $stage "install-android.jpg")
 Copy-Item (Join-Path $dist "Install DevChat.cmd")    (Join-Path $stage "Install DevChat.cmd")
