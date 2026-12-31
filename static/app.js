@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 157";
+const APP_VERSION = "1.1 158";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -2158,8 +2158,8 @@ function openVoiceModeSheet() {
   openSheet(
     "Voice readback",
     [
-      { key: "full", name: "Full reply", hint: "Reads everything, near word-for-word" },
-      { key: "summary", name: "Summary", hint: "Main points in a few sentences" },
+      { key: "full", name: "Full reply", hint: "Reads everything, near word-for-word — tables and links become plain English" },
+      { key: "summary", name: "Summary", hint: "Main points in a few conversational sentences" },
     ],
     voiceMode,
     (it) => `<span class="pick-name">${esc(it.name)}</span><span class="pick-desc">${esc(it.hint)}</span>`,
