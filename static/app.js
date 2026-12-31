@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 158";
+const APP_VERSION = "1.1 159";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -1622,8 +1622,42 @@ function paintSpeakPill() {
   speakPill.title = speechPaused ? "Resume readout" : "Pause readout";
   speakPill.classList.toggle("paused", speechPaused);
 }
+/* Drag the pill anywhere — same pattern as the activity bubble head.
+   Position persists per-device in dvb_speakpos. */
+let speakPos = JSON.parse(localStorage.getItem("dvb_speakpos") || "null");
+let spDrag = null, spSuppressClick = false;
+function placeSpeakPill() {
+  if (!speakPos) return;
+  speakPill.style.left = speakPos.x + "px";
+  speakPill.style.top = speakPos.y + "px";
+  speakPill.style.right = "auto";
+}
+placeSpeakPill();
+speakPill.addEventListener("pointerdown", (e) => {
+  spDrag = { x: e.clientX, y: e.clientY, ox: speakPill.offsetLeft, oy: speakPill.offsetTop, moved: false };
+  speakPill.setPointerCapture(e.pointerId);
+});
+speakPill.addEventListener("pointermove", (e) => {
+  if (!spDrag) return;
+  const dx = e.clientX - spDrag.x, dy = e.clientY - spDrag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 6) spDrag.moved = true;
+  if (!spDrag.moved) return;
+  const x = Math.min(Math.max(4, spDrag.ox + dx), innerWidth - speakPill.offsetWidth - 4);
+  const y = Math.min(Math.max(4, spDrag.oy + dy), innerHeight - speakPill.offsetHeight - 4);
+  speakPill.style.left = x + "px"; speakPill.style.top = y + "px"; speakPill.style.right = "auto";
+});
+speakPill.addEventListener("pointerup", () => {
+  if (spDrag && spDrag.moved) {
+    speakPos = { x: speakPill.offsetLeft, y: speakPill.offsetTop };
+    localStorage.setItem("dvb_speakpos", JSON.stringify(speakPos));
+    spSuppressClick = true; // a drag must not also toggle pause
+    setTimeout(() => { spSuppressClick = false; }, 0);
+  }
+  spDrag = null;
+});
+
 speakPill.onclick = () => {
-  if (!speechActive) return;
+  if (spSuppressClick || !speechActive) return;
   if (speechPaused) {
     speechPaused = false;
     paintSpeakPill();
