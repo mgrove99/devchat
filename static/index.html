@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="static/manifest.webmanifest?v=7" crossorigin="use-credentials" />
   <link rel="icon" href="static/icon-192.png?v=4" />
-  <link rel="stylesheet" href="static/style.css?v=131" />
+  <link rel="stylesheet" href="static/style.css?v=132" />
   <title>Deleron DevChat</title>
 </head>
 <body>
@@ -46,6 +46,8 @@
     <div id="actBubbleGrip" class="act-bubble-grip" role="separator" aria-orientation="both" aria-label="Resize"></div>
   </div>
 
+  <button id="speakPill" class="speak-pill" type="button" hidden title="Pause readout">⏸</button>
+
   <div id="statusBar" class="status-bar" hidden></div>
 
   <div id="updBanner" class="upd-banner" hidden>
@@ -71,7 +73,7 @@
         <span id="micLabel">Start listening</span>
       </button>
       <div class="side-btns">
-        <button id="muteBtn" class="mini-btn" type="button" aria-pressed="true">🔇 Muted</button>
+        <button id="muteBtn" class="mini-btn mute-btn" type="button" aria-pressed="true" title="Tap: voice on/off · hold: readback style"><span id="muteL1">🔇 Muted</span><span id="muteMode" class="mute-l2 dim">Full reply</span></button>
         <button id="stopSpeakBtn" class="mini-btn" type="button" title="Stop speech and cancel ALL Devin work in every chat">■ Stop all</button>
         <button id="replayBtn" class="mini-btn" type="button">⟳ Replay</button>
       </div>
@@ -390,7 +392,7 @@
   </div>
 
   <script src="static/color-chart.js?v=1"></script>
-  <script src="static/app.js?v=132"></script>
+  <script src="static/app.js?v=133"></script>
   <script src="static/pull-refresh.js?v=19"></script>
 </body>
 </html>

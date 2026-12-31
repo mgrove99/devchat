@@ -8,7 +8,7 @@
    iteration so a new build is obvious on his phone. Dev builds stay
    local until the maintainer confirms them, then ship under a clean tag.
    Stamped into client log lines too. */
-const APP_VERSION = "1.1 156";
+const APP_VERSION = "1.1 157";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), draft = $("draft"), statusBar = $("statusBar");
@@ -43,6 +43,7 @@ const wVal = $("wVal"), wDown = $("wDown"), wUp = $("wUp");
 const sizeSheet = $("sizeSheet"), widthSheet = $("widthSheet");
 const muteBtn = $("muteBtn"), stopSpeakBtn = $("stopSpeakBtn");
 const replayBtn = $("replayBtn");
+const speakPill = $("speakPill"), muteL1 = $("muteL1"), muteModeLab = $("muteMode");
 const remicBtn = $("remicBtn"), usageBtn = $("usageBtn"), actBtn = $("actBtn");
 const chimeBtn = $("chimeBtn"), chimeTest = $("chimeTest");
 const chimeSoundBtn = $("chimeSoundBtn"), chimeSheet = $("chimeSheet");
@@ -89,6 +90,10 @@ let rec = null;
    reset the choice on every reload (and pull-to-refresh IS a reload), so
    the phone "unmuted itself" whenever the page got reloaded. */
 let voiceOn = localStorage.getItem("dvb_voice") === "on";
+/* Readback style — "full" mirrors the reply near-verbatim, "summary" asks
+   the bridge to request a short spoken recap. Travels in each send body;
+   persisted per-device. Hold the voice button to change it. */
+let voiceMode = localStorage.getItem("dvb_voicemode") || "full";
 /* re-mic after reply — same persisted pref as before, now a Settings
    toggle button instead of a dock checkbox. Default off. */
 let remic = localStorage.getItem("dvb_remic") === "on";
@@ -905,7 +910,7 @@ async function pollState() {
     lastStatus = s;
     /* Server moved the active chat under us (another window switched):
        whatever is speaking belongs to the old chat — cut it. */
-    if (chatId && s.chat && s.chat !== chatId) speechSynthesis.cancel();
+    if (chatId && s.chat && s.chat !== chatId) stopSpeech();
     chatId = s.chat || chatId;
     if (!PINNED_CHAT) rememberActiveChat(chatId);
     chatTitle = s.chat_title || "";
@@ -1287,7 +1292,7 @@ async function send(text, flushed) {
       /* interrupt:true — Devin-Desktop semantics: a send mid-turn takes
          over (this chat's running work is cancelled, same session
          resumes). Other chats' jobs are untouched. */
-      body: JSON.stringify({ text, chat: sendChat, interrupt: true, attachments: attachmentPayload }),
+      body: JSON.stringify({ text, chat: sendChat, interrupt: true, attachments: attachmentPayload, voicemode: voiceMode }),
       redirect: "manual",
     }));
   } catch (e) {
@@ -1473,7 +1478,7 @@ setInterval(() => {
       speechSynthesis.resume();
       xlog("tts watchdog: resumed paused queue");
     }
-    if (speechSynthesis.pending && !speechSynthesis.speaking && !speechSynthesis.paused) {
+    if (speechSynthesis.pending && !speechSynthesis.speaking && !speechSynthesis.paused && !speechPaused) {
       if (!ttsStuckLogged) { ttsStuckLogged = true; xlog("tts stuck: utterance pending, engine not speaking"); }
     } else ttsStuckLogged = false;
   } catch (_) {}
@@ -1586,6 +1591,82 @@ function sanitizeForSpeech(text) {
 
 let pendingSpeech = ""; // reply held back until the page sees a user gesture
 let speechActive = false; // true for the life of an utterance — keeps the mic shut
+let speechQueue = [];     // sentence chunks — instant pause + sentence replay
+let speechIdx = 0;
+let speechPaused = false;
+
+/* Split the reply into per-sentence chunks. Pause = cancel mid-sentence
+   (instant silence — no relying on Android's flaky pause()); resume =
+   replay the interrupted sentence so the listener catches missed words.
+   Long chunks split at commas/space so nothing reads as a wall. */
+function chunkForSpeech(text) {
+  const parts = String(text).match(/[^.!?;:\n]+[.!?;:]*/g) || [String(text)];
+  const out = [];
+  for (let p of parts) {
+    p = p.trim(); if (!p) continue;
+    while (p.length > 220) {
+      let cut = p.lastIndexOf(",", 220);
+      if (cut < 60) cut = p.lastIndexOf(" ", 220);
+      if (cut < 60) cut = 220;
+      out.push(p.slice(0, cut + 1).trim());
+      p = p.slice(cut + 1).trim();
+    }
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+function paintSpeakPill() {
+  speakPill.hidden = !speechActive;
+  speakPill.textContent = speechPaused ? "▶" : "⏸";
+  speakPill.title = speechPaused ? "Resume readout" : "Pause readout";
+  speakPill.classList.toggle("paused", speechPaused);
+}
+speakPill.onclick = () => {
+  if (!speechActive) return;
+  if (speechPaused) {
+    speechPaused = false;
+    paintSpeakPill();
+    playSpeechChunk(); // replay the sentence that was cut off
+  } else {
+    speechPaused = true;
+    speechSynthesis.cancel(); // instant silence mid-sentence
+    paintSpeakPill();
+    xlog("speak: paused at chunk " + (speechIdx + 1) + "/" + speechQueue.length);
+  }
+};
+
+function playSpeechChunk() {
+  const i = speechIdx;
+  const u = new SpeechSynthesisUtterance(speechQueue[i]);
+  u.rate = 1.02;
+  u.onstart = () => xlog("speak: chunk " + (i + 1) + "/" + speechQueue.length);
+  u.onend = () => {
+    if (speechPaused || !speechActive) return;
+    speechIdx++;
+    if (speechIdx < speechQueue.length) playSpeechChunk();
+    else endSpeech("utterance ended");
+  };
+  u.onerror = (e) => {
+    if (speechPaused) return;
+    endSpeech("utterance error " + (e.error || "?"));
+  };
+  speechSynthesis.speak(u);
+}
+
+function endSpeech(why) {
+  speechActive = false; speechPaused = false; speechQueue = [];
+  paintSpeakPill();
+  xlog("speak: " + why);
+  afterSpeech();
+}
+
+/* Kill all playback state — mute-off, stop-all, hidden, chat switch. */
+function stopSpeech() {
+  try { speechSynthesis.cancel(); } catch (_) {}
+  speechActive = false; speechPaused = false; speechQueue = []; pendingSpeech = "";
+  paintSpeakPill();
+}
 
 function speak(text) {
   lastSpoken = text;
@@ -1613,32 +1694,30 @@ function speak(text) {
      the mic shut for the utterance's whole life; rec.onend's restart
      is gated on speechActive, and afterSpeech re-mics if wanted. */
   if (rec) { try { rec.abort(); } catch (_) {} }
+  speechQueue = chunkForSpeech(text);
+  speechIdx = 0; speechPaused = false;
   speechActive = true;
+  paintSpeakPill();
   try {
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.02;
-    u.onstart = () => xlog("speak: utterance started");
-    u.onend = () => { speechActive = false; xlog("speak: utterance ended"); afterSpeech(); };
-    u.onerror = (e) => { speechActive = false; xlog("speak: utterance error " + (e.error || "?")); afterSpeech(); };
     /* Chrome can eat an utterance queued in the same tick as cancel() —
        a beat between them keeps the new one audible. */
     setTimeout(() => {
       try {
-        speechSynthesis.speak(u);
+        playSpeechChunk();
         /* Belt-and-suspenders for engines that accept the utterance but
            sit paused — if it hasn't started in a beat, nudge once. */
         setTimeout(() => {
           try {
-            if (speechSynthesis.pending && !speechSynthesis.speaking) {
+            if (speechSynthesis.pending && !speechSynthesis.speaking && !speechPaused) {
               speechSynthesis.resume();
               xlog("speak: nudged pending queue");
             }
           } catch (_) {}
         }, 800);
-      } catch (e) { speechActive = false; xlog("speak: throw " + e); afterSpeech(); }
+      } catch (e) { endSpeech("throw " + e); }
     }, 60);
-  } catch (e) { speechActive = false; xlog("speak: throw " + e); afterSpeech(); }
+  } catch (e) { endSpeech("throw " + e); }
 }
 
 function afterSpeech() {
@@ -2009,7 +2088,7 @@ micBtn.onclick = () => {
    queued/running turn — the panic path. Always POSTs (idempotent),
    never a silent no-op. */
 async function stopDevin(scopeChat) {
-  speechSynthesis.cancel();
+  stopSpeech();
   /* The killed job's pending→idle transition would look like "done" —
    * suppress the chime for a bit so a manual stop stays silent. */
   chimeSuppressUntil = Date.now() + 15000;
@@ -2066,14 +2145,47 @@ composerText.addEventListener("input", () => { draft.value = composerText.value;
 composerSheet.onclick = (e) => { if (e.target === composerSheet) closeComposer(); };
 
 function paintMute() {
-  muteBtn.textContent = voiceOn ? "🔊 Voice on" : "🔇 Muted";
+  muteL1.textContent = voiceOn ? "🔊 Voice on" : "🔇 Muted";
+  muteModeLab.textContent = voiceMode === "summary" ? "Summary" : "Full reply";
+  muteModeLab.classList.toggle("dim", !voiceOn);
   muteBtn.setAttribute("aria-pressed", voiceOn ? "false" : "true");
 }
+
+/* Readback-style picker — same shared sheet as mode/model/workspace.
+   Hold the voice button to open it; the choice rides each send body so
+   the bridge appends the matching <spoken> instruction to the prompt. */
+function openVoiceModeSheet() {
+  openSheet(
+    "Voice readback",
+    [
+      { key: "full", name: "Full reply", hint: "Reads everything, near word-for-word" },
+      { key: "summary", name: "Summary", hint: "Main points in a few sentences" },
+    ],
+    voiceMode,
+    (it) => `<span class="pick-name">${esc(it.name)}</span><span class="pick-desc">${esc(it.hint)}</span>`,
+    (it) => {
+      voiceMode = it.key;
+      localStorage.setItem("dvb_voicemode", voiceMode);
+      paintMute();
+      setStatusText("Readback: " + it.name, 6);
+    }
+  );
+}
+
+let vmHoldT = null, vmHeld = false;
+muteBtn.addEventListener("pointerdown", () => {
+  vmHeld = false;
+  vmHoldT = setTimeout(() => { vmHeld = true; openVoiceModeSheet(); }, 450);
+});
+["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
+  muteBtn.addEventListener(ev, () => clearTimeout(vmHoldT))
+);
 muteBtn.onclick = () => {
+  if (vmHeld) { vmHeld = false; return; } // hold opened the picker — not a toggle
   voiceOn = !voiceOn;
   localStorage.setItem("dvb_voice", voiceOn ? "on" : "off");
   paintMute();
-  if (!voiceOn) speechSynthesis.cancel();
+  if (!voiceOn) stopSpeech();
   else primeSpeech(); // this tap doubles as the TTS unlock gesture
 };
 paintMute();
@@ -2610,8 +2722,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     hiddenAt = Date.now();
     stashDraft();
-    speechSynthesis.cancel();
-    speechActive = false;
+    stopSpeech();
     clearTimeout(startTimer);
     restartPending = false;
     listening = false;
@@ -2956,7 +3067,7 @@ async function deleteChat(id) {
 async function switchChat(c) {
   xlog("chat pick: " + c.key);
   /* Anything still talking belongs to the chat we're leaving. */
-  speechSynthesis.cancel();
+  stopSpeech();
   /* Veil from the tap — it doesn't lift until THIS chat's state lands
      (a fresh empty chat paints instantly and the veil drops on it). */
   showSwitching(c.key === "__new" ? "a new chat" : (c.title || c.key));

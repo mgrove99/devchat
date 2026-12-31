@@ -510,7 +510,7 @@ body { display: flex; flex-direction: column; }
 .controls { display: flex; gap: 6px; margin-top: 5px; align-items: stretch; }
 /* Start listening is the primary dock action — biggest, tallest target. */
 .mic-btn {
-  flex: 1.5; display: flex; align-items: center; justify-content: center; gap: 8px;
+  flex: 0.75; display: flex; align-items: center; justify-content: center; gap: 8px;
   border: none; border-radius: 12px; padding: 10px 5px; min-height: 48px;
   background: var(--panel-2); color: var(--txt);
   font-size: 15px; font-weight: 700;
@@ -526,7 +526,22 @@ body { display: flex; flex-direction: column; }
   border-radius: 50%; animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.side-btns { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.side-btns { flex: 1.4; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 4px; }
+/* Voice button = two lines: state + readback mode (hold opens the picker). */
+.mute-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.15; }
+.mute-btn .mute-l2 { font-size: 9px; font-weight: 700; color: var(--accent); }
+.mute-btn .mute-l2.dim { color: var(--dim); }
+/* Floating pause pill — appears while a reply reads aloud; tap pauses
+   instantly (cancel mid-sentence), tap again replays that sentence. */
+.speak-pill {
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 76px); right: 12px; z-index: 44;
+  width: 46px; height: 46px; border-radius: 50%; padding: 0;
+  border: 1.5px solid var(--accent); background: rgba(19, 26, 38, .66);
+  color: var(--txt); font-size: 15px; font-weight: 800;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 0 12px rgba(14, 224, 94, .25);
+}
+.speak-pill.paused { border-color: var(--dim); color: var(--dim); box-shadow: none; }
 .mini-btn {
   background: var(--panel-2); color: var(--txt); border: 1px solid var(--line);
   border-radius: 8px; font-size: 11px; padding: 4px 4px; font-weight: 600;

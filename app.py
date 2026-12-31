@@ -42,9 +42,10 @@ if getpass.getuser().lower() in ("system", "local service", "network service"):
     )
     sys.exit(1)
 
+import socket
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from urllib.parse import quote
@@ -245,24 +246,25 @@ def _drain_deferred(chat_id):
             "session_id": session_id,
             "workspace": workspace,
             "resumed": True,
+            "voicemode": entry.get("voicemode") or "full",
         }
     with _controls_lock:
         _controls[jid] = control
     _persist_pending()
     store.append_msg("note", "▶ Resuming your interrupted request…", chat_id)
-    _queue.put((jid, text, mode, model, workspace, session_id, control, chat_id))
+    _queue.put((jid, text, mode, model, workspace, session_id, control, chat_id, _jobs[jid]["voicemode"]))
 
 
 def _worker():
     while True:
-        jid, text, mode, model, workspace, session_id, control, chat_id = _queue.get()
+        jid, text, mode, model, workspace, session_id, control, chat_id, voicemode = _queue.get()
         try:
             if control.cancelled():
                 _set_job(jid, status="cancelled", error="Stopped.")
                 continue
             _set_job(jid, status="running")
             try:
-                prompt = runner.build_prompt(text, mode)
+                prompt = runner.build_prompt(text, mode, voice=voicemode)
                 res = runner.run_turn(
                     prompt,
                     cwd=workspace,
@@ -290,13 +292,24 @@ def _worker():
                     if mode not in ("ask", "plan"):
                         agent_mode = runner.session_agent_mode(session_id)
                         if agent_mode in ("ask", "plan") or runner.LOCK_RE.search(reply):
-                            # Runs two extra turns (handoff + probe) —
-                            # off-thread so the send queue isn't blocked.
-                            threading.Thread(
-                                target=_repair_mode_lock,
-                                args=(chat_id, mode, model, workspace),
-                                daemon=True,
-                            ).start()
+                            if os.path.exists(os.path.join(_HERE, "PAUSE_AUTOREPAIR")):
+                                # Detection stays on for the mode-lock test
+                                # matrix; only the auto-replacement is paused.
+                                store.append_msg(
+                                    "note",
+                                    "⚠ Read-only session detected — auto-repair "
+                                    "is paused (PAUSE_AUTOREPAIR flag set).",
+                                    chat_id,
+                                    warn=True,
+                                )
+                            else:
+                                # Runs two extra turns (handoff + probe) —
+                                # off-thread so the send queue isn't blocked.
+                                threading.Thread(
+                                    target=_repair_mode_lock,
+                                    args=(chat_id, mode, model, workspace),
+                                    daemon=True,
+                                ).start()
                 elif res.get("cancelled"):
                     _set_job(jid, status="cancelled", error=res["error"])
                 else:
@@ -452,6 +465,7 @@ class SendBody(BaseModel):
     chat: str = ""
     interrupt: bool = False
     attachments: list[AttachmentBody] = []
+    voicemode: str = ""  # "full" | "summary" — the sending device's readback style
 
 
 class ChatBody(BaseModel):
@@ -835,6 +849,7 @@ def _do_send(jid, body, text, attachments, mode, model, workspace, chat_id, sess
             "chat": chat_id,
             "session_id": session_id,
             "workspace": workspace,
+            "voicemode": body.voicemode if body.voicemode in ("full", "summary") else "full",
         }
     _persist_pending()
     control = turn_control.TurnControl()
@@ -854,7 +869,7 @@ def _do_send(jid, body, text, attachments, mode, model, workspace, chat_id, sess
         last_send={"text": display, "at": time.time()},
         sync_flags={},
     )
-    _queue.put((jid, prompt_text, mode, model, workspace, session_id, control, chat_id))
+    _queue.put((jid, prompt_text, mode, model, workspace, session_id, control, chat_id, _jobs[jid]["voicemode"]))
     return {"job_id": jid, "queued": _busy()}
 
 
@@ -1753,6 +1768,48 @@ def api_ui_manifest():
         except OSError:
             pass
     return {"version": _ui_version(), "files": files}
+
+
+# --- Panasonic projector control (PJLink, port 4352) -----------------------
+# LAN-only HTTP shim for the SmartThings "HTTP Devices" Edge driver.
+# GET /projector/left/on|off|status -> plain "on"/"off" so the driver's
+# polling keeps the switch truthful even when the IR remote is used.
+PROJECTORS = {"left": "192.0.2.10", "right": "192.0.2.11"}
+
+
+def _pjlink(ip, cmd):
+    with socket.create_connection((ip, 4352), timeout=5) as s:
+        s.settimeout(5)
+        s.recv(64)  # "PJLINK 0" banner (no auth on these units)
+        s.sendall(cmd.encode("ascii") + b"\r")
+        return s.recv(256).decode("ascii", "replace").strip()
+
+
+@app.get("/projector/{which}/{action}")
+def projector(which: str, action: str, request: Request):
+    # Power control over HTTP: restrict to localhost + private LAN clients so
+    # this stays out of reach of the public Cloudflare tunnel.
+    c = request.client.host if request.client else ""
+    if not (c in ("127.0.0.1", "::1") or c.startswith(("10.", "192.168.", "169.254."))
+            or re.match(r"172\.(1[6-9]|2\d|3[01])\.", c)):
+        return PlainTextResponse("local only", status_code=403)
+    ip = PROJECTORS.get(which.lower())
+    if not ip:
+        return PlainTextResponse("unknown projector", status_code=404)
+    try:
+        if action == "on":
+            r = _pjlink(ip, "%1POWR 1")
+            return PlainTextResponse("on" if r.endswith("=OK") else r)
+        if action == "off":
+            r = _pjlink(ip, "%1POWR 0")
+            return PlainTextResponse("off" if r.endswith("=OK") else r)
+        if action == "status":
+            r = _pjlink(ip, "%1POWR ?")
+            # 1=on, 3=warming -> on; 0=standby, 2=cooling -> off
+            return PlainTextResponse("on" if r.endswith(("=1", "=3")) else "off")
+        return PlainTextResponse("unknown action", status_code=404)
+    except OSError as e:
+        return PlainTextResponse("unreachable", status_code=502)
 
 
 @app.get("/")

@@ -100,6 +100,16 @@ SPOKEN_SUFFIX = (
     "the spoken version should match it almost word for word.]"
 )
 
+SPOKEN_SUFFIX_SUMMARY = (
+    "\n\n[Bridge formatting note — applies to every reply: give your full normal "
+    "technical answer first (code, tables, paths, links all fine — it renders in "
+    "the chat UI). Then, on the very last line, add a spoken recap wrapped "
+    "exactly in <spoken>...</spoken> tags. Cover the MAIN POINTS of your reply "
+    "in a few conversational sentences — enough that a listener gets the whole "
+    "idea without every detail. No URLs, no file paths, no markdown symbols, "
+    "no code, no tables — describe anything important in plain English.]"
+)
+
 
 def find_devin():
     exe = os.environ.get("DEVIN_EXE") or shutil.which("devin")
@@ -116,15 +126,18 @@ def _clean(text):
     return ANSI_RE.sub("", text or "").strip()
 
 
-def build_prompt(text, mode):
+def build_prompt(text, mode, voice="full"):
     """Re-assert the UI-selected mode on every message: prepend the
     mode's slash command so the session's agent profile follows the
-    picker even if a previous turn left it in a read-only profile."""
+    picker even if a previous turn left it in a read-only profile.
+    voice = the device's readback mode — 'full' mirrors the reply
+    near-verbatim, 'summary' asks for a short spoken recap."""
     prompt = text.strip()
     cmd = MODE_PREFIX.get(mode)
     if cmd and not prompt.lower().startswith("/"):
         prompt = f"{cmd} {prompt}"
-    return prompt + SPOKEN_SUFFIX
+    suffix = SPOKEN_SUFFIX_SUMMARY if voice == "summary" else SPOKEN_SUFFIX
+    return prompt + suffix
 
 
 _models_cache = {"at": 0.0, "models": []}
