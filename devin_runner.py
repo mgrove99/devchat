@@ -90,13 +90,14 @@ LOCK_RE = re.compile(
 SPOKEN_SUFFIX = (
     "\n\n[Bridge formatting note — applies to every reply: give your full normal "
     "technical answer first (code, tables, paths, links all fine — it renders in "
-    "the chat UI). Then, on the very last line, add a spoken version wrapped "
-    "exactly in <spoken>...</spoken> tags. The spoken version must cover "
-    "EVERYTHING your reply says — same information, same order — written as "
-    "natural conversation a person can listen to: no URLs, no file paths, no "
-    "markdown symbols, no code, no tables. Instead of reading those "
-    "literally, describe them in words (for example, 'the details are in "
-    "the chat' or explain a command in plain English).]"
+    "the chat UI). Then, on the very last line, repeat your reply for "
+    "listening wrapped exactly in <spoken>...</spoken> tags. Say the SAME "
+    "thing in the SAME order — as close to your exact words as natural "
+    "speech allows — just with anything un-readable translated into "
+    "plain English: no URLs, no file paths, no markdown symbols, no "
+    "code, no tables (describe or skip those, e.g. 'the details are in "
+    "the chat'). If the reply was already plain conversational text, "
+    "the spoken version should match it almost word for word.]"
 )
 
 
